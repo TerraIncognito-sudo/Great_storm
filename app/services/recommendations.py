@@ -11,11 +11,18 @@ from app.schemas.recommendations import LLMRecommendationResponse, Recommendatio
 from app.services.endurance import estimate_endurance, format_duration
 from app.services.llm_client import LLMParseError, chat_completion, get_openrouter_client
 from app.services.scoring import (
+    COOKING_NAMES,
+    HEAT_FUEL_NAMES,
+    HEAT_NAMES,
     _parse_bool,
     _parse_float,
     calculate_overall_score,
+    cooking_fuel_days,
+    cooking_type,
     generator_fuel,
     generator_runtime_hours,
+    heat_fuel_days,
+    heat_source_type,
 )
 from app.services.store_links import STORES, store_links
 
@@ -369,6 +376,21 @@ def _n(answers: dict[str, Any], key: str) -> str:
     return f"{_parse_float(answers.get(key, 0)):g}"
 
 
+def _cooking_detail(a: dict[str, Any]) -> str:
+    kind = cooking_type(a)
+    if kind is None:
+        return "none"
+    if kind == "gas_range":
+        return "gas stove top on the natural gas line (works in an outage, lit with a match)"
+    days = cooking_fuel_days(a)
+    if days == 0:
+        return (
+            f"{COOKING_NAMES[kind]} but NO fuel for it, so it can't cook anything — "
+            "treat them as having no way to cook until they get fuel"
+        )
+    return f"{COOKING_NAMES[kind]} with about {days:g} days of fuel"
+
+
 def _generator_detail(a: dict[str, Any]) -> str:
     if _parse_float(a.get("power_generator_watts", 0)) <= 0:
         return ""
@@ -381,6 +403,11 @@ def _generator_detail(a: dict[str, Any]) -> str:
     if fuel in ("propane", "dual_fuel"):
         stored.append(f"{_n(a, 'power_propane_tanks')} × 20 lb propane tanks")
     runtime = generator_runtime_hours(a)
+    if runtime <= 0:
+        return (
+            f" ({fuel.replace('_', ' ')}) but NO fuel stored, so it can't run anything — "
+            "treat them as having no working generator until they get fuel"
+        )
     return (
         f" ({fuel.replace('_', ' ')}; {' and '.join(stored)} stored ≈ {runtime:.0f} hours "
         "of runtime at half load)"
@@ -400,8 +427,17 @@ def describe_household(answers: dict[str, Any], household: HouseholdSchema) -> s
         water = "Municipal water (not on a well)"
     filtration = str(a.get("water_filtration_method") or "none")
     heat = []
-    if _yes(a, "heat_grid_independent"):
-        heat.append("has heat that works without power (wood stove / gas fireplace / propane)")
+    kind = heat_source_type(a)
+    if kind == "natural_gas":
+        heat.append("has a gas fireplace on the natural gas line (works in an outage, unlimited)")
+    elif kind is not None:
+        days = heat_fuel_days(a)
+        heat.append(
+            f"has a {HEAT_NAMES[kind]} with about {days:g} days of {HEAT_FUEL_NAMES[kind]}"
+            if days
+            else f"has a {HEAT_NAMES[kind]} but NO {HEAT_FUEL_NAMES[kind]}, so it can't heat "
+            "anything — treat them as having no fuel-burning heat until they get fuel"
+        )
     if _yes(a, "heat_powered_source"):
         heat.append(
             "has a heat source that NEEDS electricity (pellet stove, furnace blower or boiler pump)"
@@ -422,7 +458,7 @@ def describe_household(answers: dict[str, Any], household: HouseholdSchema) -> s
     lines = [
         f"- Water: {water}. {_n(a, 'water_litres_stored')} L stored. Filtration: {filtration}.",
         f"- Food: {_n(a, 'food_days_stored')} days of non-perishable food. "
-        f"Way to cook without power: {'yes' if _yes(a, 'food_manual_cooking') else 'no'}.",
+        f"Way to cook without power: {_cooking_detail(a)}.",
         f"- Backup power: battery/power station {_n(a, 'power_battery_wh')} Wh, generator "
         f"{_n(a, 'power_generator_watts')} W{_generator_detail(a)}, solar panels "
         f"{'yes' if _yes(a, 'power_solar_panels') else 'no'}. Natural gas line to the house: "

@@ -51,13 +51,16 @@ CATEGORY_TIPS: dict[str, str] = {
     "water": "Plan on about 4 litres per person per day. Pets count as half a person here. "
     "On a well? The pump stops when the power does — unless you can run it on backup power, "
     "in which case you're covered.",
-    "food": "Pick shelf-stable food that needs little or no cooking. A camp stove or BBQ "
-    "must only ever be used outdoors.",
+    "food": "Pick shelf-stable food that needs little or no cooking. A stove is only as good "
+    "as its fuel, so keep canisters or propane on hand. A camp stove or BBQ must only ever "
+    "be used outdoors.",
     "power": "Even a small power station keeps phones, lights and a CPAP running. "
     "A generator is only as good as its fuel: plan for at least a day of runtime. "
     "Natural gas keeps flowing in a power outage. Generators must run outdoors.",
-    "heat": "Ice storms often bring several days of cold. A wood stove or gas fireplace works "
-    "without power; a pellet stove or furnace only works if your generator or battery can run it.",
+    "heat": "Ice storms often bring several days of cold. A wood stove or propane fireplace "
+    "works without power only while you have firewood or propane; a gas fireplace on the gas "
+    "line keeps going. A pellet stove or furnace only works if your generator or battery can "
+    "run it.",
     "communication": "Cell networks can be overloaded or down. A battery or hand-crank radio "
     "keeps you on emergency broadcasts.",
     "first_aid": "Falls on ice and injuries from clearing debris are common. Keep a kit stocked "
@@ -79,6 +82,11 @@ OPTION_LABELS: dict[str, str] = {
     "propane": "Propane (tanks)",
     "dual_fuel": "Dual fuel — gasoline and propane",
     "natural_gas": "Natural gas (connected to the house gas line)",
+    "camp_stove": "Camp stove (propane or butane canisters)",
+    "bbq_propane": "BBQ on a propane tank",
+    "charcoal": "Charcoal grill",
+    "wood_stove": "Wood stove or fireplace (firewood)",
+    "gas_range": "Gas stove top on a natural gas line",
 }
 
 QUESTIONS: dict[str, list[dict]] = {
@@ -126,9 +134,29 @@ QUESTIONS: dict[str, list[dict]] = {
         },
         {
             "key": "food_manual_cooking",
-            "label": "Manual cooking method available (camp stove, BBQ, wood stove)",
+            "label": "A way to cook without power (camp stove, BBQ, wood stove, "
+            "or a gas stove top you can light with a match)",
             "input_type": "checkbox",
             "default": False,
+        },
+        {
+            "key": "food_cooking_type",
+            "label": "What would you cook on?",
+            "input_type": "select",
+            "options": ["camp_stove", "bbq_propane", "charcoal", "wood_stove", "gas_range"],
+            "show_if": "food_manual_cooking",
+            "default": "camp_stove",
+        },
+        {
+            "key": "food_cooking_fuel_days",
+            "label": "Days of cooking fuel on hand (canisters, propane, charcoal or firewood). "
+            "Roughly: a 1 lb propane canister ≈ 2 days, a full 20 lb BBQ tank ≈ 3 weeks",
+            "input_type": "number",
+            "min": 0,
+            "max": 365,
+            "unit": "days",
+            "show_if": "food_cooking_type=camp_stove|bbq_propane|charcoal|wood_stove",
+            "default": 0,
         },
     ],
     "power": [
@@ -194,9 +222,30 @@ QUESTIONS: dict[str, list[dict]] = {
     "heat": [
         {
             "key": "heat_grid_independent",
-            "label": "Heating source works without grid power (wood stove, gas fireplace, propane)",
+            "label": "Heating that works without grid power (wood stove, gas fireplace, "
+            "propane fireplace or heater)",
             "input_type": "checkbox",
             "default": False,
+        },
+        {
+            "key": "heat_independent_type",
+            "label": "What does it burn?",
+            "input_type": "select",
+            "options": ["wood_stove", "natural_gas", "propane"],
+            "show_if": "heat_grid_independent",
+            "default": "wood_stove",
+        },
+        {
+            "key": "heat_fuel_days",
+            "label": "Days of heating fuel on hand, burning it to keep the house warm. Roughly: "
+            "a face cord of firewood ≈ 1–2 weeks, a 20 lb propane tank ≈ under a day "
+            "in a fireplace",
+            "input_type": "number",
+            "min": 0,
+            "max": 365,
+            "unit": "days",
+            "show_if": "heat_independent_type=wood_stove|propane",
+            "default": 0,
         },
         {
             "key": "heat_powered_source",
@@ -345,12 +394,16 @@ SCORING_THRESHOLDS: dict[str, dict] = {
     },
     "food": {
         "target_days": 14,
+        # A cooking method only counts with fuel to run it; full credit at a week of fuel.
+        "cooking_fuel_target_days": 7,
     },
     "power": {
         "min_wh_battery": 1000,
         "min_w_generator": 1500,
     },
     "heat": {
+        # Fuel-burning heat only counts with fuel; full credit at a week of fuel.
+        "fuel_target_days": 7,
         "source_points": 60,
         "bedding_points": 40,
     },

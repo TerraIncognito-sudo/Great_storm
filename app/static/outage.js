@@ -35,6 +35,7 @@
     if (!(t0 > target) || !(target > tout)) return null;
     return -tau * Math.log((target - tout) / (t0 - tout));
   };
+  let coolStart = 0;  // hours of heating before the house starts to cool (set by events)
   const tempAt = h => {
     const tout = num('outdoor'), t0 = num('indoor'), tau = num('insulation');
     return tout + (t0 - tout) * Math.exp(-h / tau);
@@ -42,23 +43,50 @@
 
   function events() {
     const ev = [];
-    const heatNote = P.heat_independent ? ' (if you can\'t use your wood or gas heat)' : '';
     const add = (h, title, advice, kind = '') => { if (h !== null && isFinite(h) && h >= 0) ev.push({ h, title, advice, kind }); };
+
+    // Hours of generator runtime on the fuel entered. A generator with no fuel counts as none.
+    let genHours = 0;
+    if (fuel === 'natural_gas') genHours = Infinity;
+    else if (fuel) {
+      if (liquid) genHours += (num('fuel') || 0) / Math.max(0.1, num('lph'));
+      if (propane) genHours += (num('tanks') || 0) * 20 / propaneLbPerHour;
+    }
+    const usableGenW = genHours > 0 ? P.generator_w : 0;
 
     add(4, 'Fridge food no longer safe', 'If the door stayed shut it kept food cold about 4 hours. Throw out meat, dairy and leftovers that got warmer than 4 °C for 2+ hours. A cooler with snow or ice helps.');
     add(num('freezer'), 'Freezer starts to thaw', 'Food with ice crystals can be refrozen; anything fully thawed and warm should go.');
 
-    if (!P.heat_independent && P.heat_powered && P.generator_w >= 1000) {
-      ev.push({ h: 0, title: 'Run your heat from the generator', advice: 'Your generator can power your heat source. Keep the generator outdoors.', kind: 'info' });
+    // Heat runs while there's fuel (fireplace/stove first, then plug-in heat on backup power);
+    // the house only starts cooling after that.
+    let heatHours = 0;
+    if (P.heat_independent) heatHours += P.heat_fuel_days === null ? Infinity : P.heat_fuel_days * 24;
+    if (P.heat_powered && usableGenW >= 1000) {
+      heatHours += genHours;
+      ev.push({ h: 0, title: 'Run your heat from the generator', advice: 'Your generator can power your pellet stove or furnace. Keep the generator outdoors.', kind: 'info' });
+    } else if (P.heat_powered && P.battery_wh >= 2000) {
+      heatHours += P.battery_wh * 0.85 / 300;
     }
-    add(coolHours(15), 'House down to about 15 °C' + heatNote, 'Gather in one room, close off the rest, layer up and get blankets out.');
-    add(coolHours(10), 'House down to about 10 °C' + heatNote, 'Too cold for babies, older adults and anyone unwell. Go to a warming centre (call 211) or somewhere with heat.', 'danger');
-    add(coolHours(4), 'Pipes at risk of freezing' + heatNote, 'If you are leaving, shut off the main water valve and open the taps to drain the lines.', 'danger');
+    coolStart = heatHours;
+    if (P.heat_independent && P.heat_fuel_days === 0) {
+      ev.push({ h: 0, title: `No fuel for your ${P.heat_independent}`, advice: 'It can\'t heat the house without fuel. Keep heat in: close off rooms, cover windows, layer up.', kind: 'danger' });
+    }
+    // null = the house never gets that cold
+    const after = (start, h) => (h === null ? null : start + h);
+    if (heatHours > 0) add(heatHours, 'Heat runs out', 'Your heating fuel or backup power is used up — the house starts cooling from here. Close off rooms and layer up.', 'danger');
+    add(after(heatHours, coolHours(15)), 'House down to about 15 °C', 'Gather in one room, close off the rest, layer up and get blankets out.');
+    add(after(heatHours, coolHours(10)), 'House down to about 10 °C', 'Too cold for babies, older adults and anyone unwell. Go to a warming centre (call 211) or somewhere with heat.', 'danger');
+    add(after(heatHours, coolHours(4)), 'Pipes at risk of freezing', 'If you are leaving, shut off the main water valve and open the taps to drain the lines.', 'danger');
 
     if (P.well && !P.well_backup) ev.push({ h: 0, title: 'Well pump stopped', advice: 'No power means no running water — only your stored water from here. Don\'t flush unless you have water to spare.', kind: 'danger' });
     if (!(P.well && P.well_backup)) {
       const waterH = P.water_litres / (4 * people) * 24;
       add(waterH, 'Stored water runs out', `${P.water_litres} L at about ${Math.round(4 * people)} L a day. Ration drinking water before washing.`, 'danger');
+    }
+    if (P.cooking && P.cooking_fuel_days !== null) {
+      add(P.cooking_fuel_days * 24, P.cooking_fuel_days ? 'Cooking fuel runs out' : `No fuel for your ${P.cooking}`,
+        P.cooking_fuel_days ? `Your ${P.cooking} is out of fuel — switch to food that needs no cooking.` : 'You can\'t cook — eat food that needs no cooking, and save hot water for drinks.',
+        P.cooking_fuel_days ? '' : 'danger');
     }
     add(P.food_days * 24, 'Stored food runs out', 'Plan a supply run, or head to a friend, family member or reception centre.');
 
@@ -69,20 +97,19 @@
     if (fuel === 'natural_gas') {
       ev.push({ h: 0, title: 'Generator runs on natural gas', advice: 'No refuelling needed while the gas keeps flowing. Keep it outdoors and check the oil if it runs for days.', kind: 'info' });
     } else if (fuel) {
-      let hours = 0;
-      if (liquid) hours += (num('fuel') || 0) / Math.max(0.1, num('lph'));
-      if (propane) hours += (num('tanks') || 0) * 20 / propaneLbPerHour;
+      const hours = genHours;
       if (P.well && P.well_backup && !P.solar) {
         add(hours, 'Well pump stops with the generator', 'No running water from here — use stored water and save it for drinking.', 'danger');
         add(hours + P.water_litres / (4 * people) * 24, 'Stored water runs out', `${P.water_litres} L after the pump stops, at about ${Math.round(4 * people)} L a day.`, 'danger');
       }
       add(hours, 'Generator out of fuel', hours
         ? 'Turn it off and let it cool before refuelling. Run it in shifts (a few hours on, a few off) to stretch fuel.'
-        : 'You have no fuel stored for it. Get fuel early — stations need power too.', 'danger');
+        : 'With no fuel stored it can\'t run anything. Get fuel early — gas stations need power too.', 'danger');
     }
-    if (P.medical_device && P.generator_w < 500) {
-      const h = (P.battery_wh || 0) * 0.85 / 60;
-      add(h, 'Medical device loses power', h ? 'Move to a place with power before this if the device is essential.' : 'There is no backup for the device. If it is essential, go somewhere with power now.', 'danger');
+    if (P.medical_device) {
+      const batteryH = (P.battery_wh || 0) * 0.85 / 60;
+      const h = (usableGenW >= 500 ? genHours : 0) + batteryH;
+      add(h, 'Medical device loses power', h ? 'Move to a place with power before this if the device is essential.' : 'There is no working backup for the device. If it is essential, go somewhere with power now.', 'danger');
     }
     return ev.sort((a, b) => a.h - b.h);
   }
@@ -128,8 +155,7 @@
     if (running) {
       $('elapsed').textContent = fmtSpan(elapsed).replace(' m', ' min');
       $('since').textContent = 'since ' + fmtClock(start);
-      const t = tempAt(elapsed);
-      $('indoor-now').textContent = P.heat_independent ? 'heated' : `${Math.round(t)} °C`;
+      $('indoor-now').textContent = elapsed < coolStart ? 'heated' : `${Math.round(tempAt(elapsed - coolStart))} °C`;
       $('next-up').textContent = next ? `${next.title} · in ${fmtSpan(next.h - elapsed)}` : 'Nothing else on the clock';
     }
   }

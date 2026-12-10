@@ -12,7 +12,7 @@ def factor(e, key):
 
 def test_water_hours_from_litres_per_person():
     e = estimate_endurance(
-        {"water_litres_stored": "16", "food_days_stored": "14", "heat_grid_independent": True},
+        {"water_litres_stored": "16", "food_days_stored": "14", "heat_grid_independent": True, "heat_independent_type": "natural_gas"},
         HOUSE,
     )
     assert factor(e, "water").hours == 48  # 16 L / (4 L x 2 people) = 2 days
@@ -65,7 +65,17 @@ def test_generator_with_no_fuel_does_not_run_well_pump():
         HOUSE,
     )
     assert factor(e, "water").hours == 24  # only the 8 L stored
-    assert "no fuel stored" in factor(e, "water").note
+    assert "has no fuel" in factor(e, "water").note
+
+
+def test_unfuelled_generator_does_not_power_heat_or_medical():
+    e = estimate_endurance(
+        {"heat_powered_source": True, "medications_power_device": True,
+         "power_generator_watts": "5000"},
+        HOUSE,
+    )
+    assert factor(e, "heat").hours == 12  # unheated house, no blankets
+    assert factor(e, "medications").hours == 0
 
 
 def test_dual_fuel_adds_gasoline_and_propane():
@@ -87,7 +97,7 @@ def test_no_medical_factor_when_not_needed():
 
 def test_next_limit_says_what_runs_out_after_the_bottleneck():
     e = estimate_endurance(
-        {"water_litres_stored": "8", "food_days_stored": "4", "heat_grid_independent": True}, HOUSE
+        {"water_litres_stored": "8", "food_days_stored": "4", "heat_grid_independent": True, "heat_independent_type": "natural_gas"}, HOUSE
     )
     assert e.bottleneck.key == "water" and e.next_limit.key == "food"
 
@@ -99,6 +109,7 @@ def test_well_prepared_household_meets_goal():
             "water_well_backup": True,
             "food_days_stored": "10",
             "heat_grid_independent": True,
+            "heat_independent_type": "natural_gas",
         },
         HOUSE,
     )
@@ -123,3 +134,22 @@ def test_medical_device_without_backup_is_critical():
         "medications", {"medications_power_device": True, "power_battery_wh": "600"}, hh
     )
     assert ok.score == 100.0 and ok.gap_summary is None
+
+
+def test_food_note_mentions_stove_without_fuel():
+    e = estimate_endurance({"food_days_stored": "5", "food_manual_cooking": True,
+                            "food_cooking_type": "camp_stove"}, HOUSE)
+    assert "camp stove has no fuel" in factor(e, "food").note
+
+
+def test_wood_stove_burns_its_firewood_then_house_cools():
+    e = estimate_endurance({"heat_grid_independent": True, "heat_independent_type": "wood_stove",
+                            "heat_fuel_days": "3"}, HOUSE)
+    assert factor(e, "heat").hours == 72 + 12
+    assert "fuel for about 3 days" in factor(e, "heat").note
+
+
+def test_wood_stove_without_firewood_is_no_heat():
+    e = estimate_endurance({"heat_grid_independent": True, "heat_independent_type": "wood_stove"}, HOUSE)
+    assert factor(e, "heat").hours == 12
+    assert "has no firewood" in factor(e, "heat").note

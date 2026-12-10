@@ -13,7 +13,17 @@ from app.database import get_db
 from app.models.score import CategoryScore
 from app.routers.assessment import _answers, _current_household, _latest_complete
 from app.services.endurance import estimate_endurance
-from app.services.scoring import _parse_bool, _parse_float, generator_fuel
+from app.services.scoring import (
+    COOKING_NAMES,
+    HEAT_NAMES,
+    _parse_bool,
+    _parse_float,
+    cooking_fuel_days,
+    cooking_type,
+    generator_fuel,
+    heat_fuel_days,
+    heat_source_type,
+)
 from app.services.weather import get_local_weather
 from app.templating import templates
 
@@ -30,7 +40,16 @@ def outage_profile(answers: dict, household) -> dict:
         "well": _parse_bool(answers.get("water_well")),
         "well_backup": _parse_bool(answers.get("water_well_backup")),
         "food_days": _parse_float(answers.get("food_days_stored")),
-        "heat_independent": _parse_bool(answers.get("heat_grid_independent")),
+        "cooking": COOKING_NAMES.get(cooking_type(answers) or "", None),
+        # null = unlimited (gas stove top on the gas line)
+        "cooking_fuel_days": (
+            None if cooking_fuel_days(answers) == float("inf") else cooking_fuel_days(answers)
+        ),
+        "heat_independent": HEAT_NAMES.get(heat_source_type(answers) or "", None),
+        # null = unlimited (gas fireplace on the gas line)
+        "heat_fuel_days": (
+            None if heat_fuel_days(answers) == float("inf") else heat_fuel_days(answers)
+        ),
         "heat_powered": _parse_bool(answers.get("heat_powered_source")),
         "battery_wh": _parse_float(answers.get("power_battery_wh")),
         "solar": _parse_bool(answers.get("power_solar_panels")),

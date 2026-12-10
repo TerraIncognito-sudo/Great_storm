@@ -37,6 +37,22 @@ def _parse_float(val: Any, default: float = 0.0) -> float:
         return default
 
 
+def well_pump_backup_works(answers: dict[str, Any]) -> bool:
+    """
+    They said they can run the well pump in an outage. Believe it unless the only equipment
+    they told us about is a generator with no fuel.
+    """
+    if not (
+        _parse_bool(answers.get("water_well")) and _parse_bool(answers.get("water_well_backup"))
+    ):
+        return False
+    owns_generator = _parse_float(answers.get("power_generator_watts", 0)) > 0
+    other_backup = _parse_float(answers.get("power_battery_wh", 0)) > 0 or _parse_bool(
+        answers.get("power_solar_panels")
+    )
+    return not owns_generator or usable_generator_watts(answers) > 0 or other_backup
+
+
 def _score_water(answers: dict[str, Any], household: HouseholdSchema) -> tuple[float, str | None]:
     t = SCORING_THRESHOLDS["water"]
     total_people = household.adults + household.children + (household.pets * 0.5)
@@ -44,7 +60,7 @@ def _score_water(answers: dict[str, Any], household: HouseholdSchema) -> tuple[f
     target_litres = t["litres_per_person_per_day"] * t["target_days"] * total_people
     litres = _parse_float(answers.get("water_litres_stored", 0))
     on_well = _parse_bool(answers.get("water_well", False))
-    if on_well and _parse_bool(answers.get("water_well_backup", False)):
+    if well_pump_backup_works(answers):
         # The household can keep its well pump running, so tap water keeps flowing.
         return 100.0, None
 
@@ -53,25 +69,75 @@ def _score_water(answers: dict[str, Any], household: HouseholdSchema) -> tuple[f
     if score < 100:
         needed = max(0, target_litres - litres)
         gap = f"Store {needed:.0f} more litres to reach {t['target_days']}-day supply"
-        if on_well:
+        if on_well and _parse_bool(answers.get("water_well_backup", False)):
+            gap += ", or store fuel for the generator that runs your well pump"
+        elif on_well:
             gap += ", or set up backup power for your well pump"
     return score, gap
+
+
+COOKING_TYPES = ("camp_stove", "bbq_propane", "charcoal", "wood_stove", "gas_range")
+COOKING_FUEL_NAMES = {
+    "camp_stove": "fuel canisters",
+    "bbq_propane": "propane",
+    "charcoal": "charcoal",
+    "wood_stove": "firewood",
+}
+COOKING_NAMES = {
+    "camp_stove": "camp stove",
+    "bbq_propane": "BBQ",
+    "charcoal": "charcoal grill",
+    "wood_stove": "wood stove",
+    "gas_range": "gas stove top",
+}
+
+
+def cooking_type(answers: dict[str, Any]) -> str | None:
+    if not _parse_bool(answers.get("food_manual_cooking", False)):
+        return None
+    kind = str(answers.get("food_cooking_type") or "camp_stove")
+    return kind if kind in COOKING_TYPES else "camp_stove"
+
+
+def cooking_fuel_days(answers: dict[str, Any]) -> float:
+    """
+    Days the household can cook without power. 0 with no cooking method or no fuel for it
+    (a stove without fuel is useless); infinity for a gas stove top on the gas line.
+    """
+    kind = cooking_type(answers)
+    if kind is None:
+        return 0.0
+    if kind == "gas_range":
+        return float("inf")
+    return max(0.0, _parse_float(answers.get("food_cooking_fuel_days", 0)))
 
 
 def _score_food(answers: dict[str, Any]) -> tuple[float, str | None]:
     t = SCORING_THRESHOLDS["food"]
     days = _parse_float(answers.get("food_days_stored", 0))
-    has_cooking = _parse_bool(answers.get("food_manual_cooking", False))
+    kind = cooking_type(answers)
+    fuel_days = cooking_fuel_days(answers)
+    fuel_target = t["cooking_fuel_target_days"]
     food_score = min(50.0, (days / t["target_days"]) * 50.0) if t["target_days"] > 0 else 0.0
-    cooking_score = 50.0 if has_cooking else 0.0
+    cooking_score = 50.0 * min(1.0, fuel_days / fuel_target)
     score = food_score + cooking_score
     gap = None
     if score < 100:
         parts = []
         if days < t["target_days"]:
             parts.append(f"increase food stores to {t['target_days']} days")
-        if not has_cooking:
-            parts.append("add a manual cooking method")
+        if kind is None:
+            parts.append("add a way to cook without power")
+        elif fuel_days == 0:
+            parts.append(
+                f"get {COOKING_FUEL_NAMES[kind]} for your {COOKING_NAMES[kind]} — "
+                "it can't cook anything without fuel"
+            )
+        elif fuel_days < fuel_target:
+            parts.append(
+                f"get more {COOKING_FUEL_NAMES[kind]} (about {fuel_days:g} days now, "
+                f"aim for {fuel_target})"
+            )
         gap = "To improve: " + " and ".join(parts) if parts else None
     return score, gap
 
@@ -121,12 +187,30 @@ def generator_fuel_needed(answers: dict[str, Any], hours: float) -> str:
     return f"about {hours * rate * kw:.0f} L of {name}"
 
 
+def usable_generator_watts(answers: dict[str, Any]) -> float:
+    """A generator with no fuel to run it counts as no generator at all."""
+    if generator_runtime_hours(answers) <= 0:
+        return 0.0
+    return _parse_float(answers.get("power_generator_watts", 0))
+
+
+def _fuel_advice(answers: dict[str, Any], target: int) -> str:
+    advice = f"store {generator_fuel_needed(answers, target)} to run it for {target} hours"
+    if _parse_bool(answers.get("power_natural_gas_line")):
+        advice += ", or convert it to run on your natural gas line"
+    elif generator_fuel(answers) != "propane":
+        advice += ", or switch to propane, which stores for years"
+    return advice
+
+
 def _score_power(answers: dict[str, Any]) -> tuple[float, str | None]:
     t = SCORING_THRESHOLDS["power"]
-    ft = SCORING_THRESHOLDS["generator_fuel"]
+    target = SCORING_THRESHOLDS["generator_fuel"]["target_hours"]
     battery_wh = _parse_float(answers.get("power_battery_wh", 0))
-    generator_w = _parse_float(answers.get("power_generator_watts", 0))
+    owned_generator_w = _parse_float(answers.get("power_generator_watts", 0))
+    generator_w = usable_generator_watts(answers)
     has_solar = _parse_bool(answers.get("power_solar_panels", False))
+    unfuelled = owned_generator_w > 0 and generator_w == 0
 
     if battery_wh >= t["min_wh_battery"] or has_solar:
         score = 100.0
@@ -134,63 +218,109 @@ def _score_power(answers: dict[str, Any]) -> tuple[float, str | None]:
     elif generator_w >= t["min_w_generator"]:
         # A generator only helps for as long as its fuel lasts.
         runtime = generator_runtime_hours(answers)
-        target = ft["target_hours"]
         if runtime >= target:
             score, gap = 100.0, None
         else:
             score = 50.0 + 50.0 * runtime / target
-            have = "no fuel stored" if runtime == 0 else f"fuel for about {runtime:.0f} hours"
-            gap = (
-                f"Your generator has {have} — store {generator_fuel_needed(answers, target)} "
-                f"to run it for {target} hours"
+            gap = f"Your generator has fuel for about {runtime:.0f} hours — " + _fuel_advice(
+                answers, target
             )
-            if _parse_bool(answers.get("power_natural_gas_line")):
-                gap += ", or convert it to run on your natural gas line"
-            elif generator_fuel(answers) != "propane":
-                gap += ", or switch to propane, which stores for years"
     elif battery_wh > 0 or generator_w > 0:
         score = 50.0
         gap = (
             f"Upgrade battery to {t['min_wh_battery']} Wh or generator to {t['min_w_generator']} W"
         )
+        if unfuelled:
+            gap = (
+                "Your generator has no fuel stored, so it can't help yet — "
+                + _fuel_advice(answers, target)
+                + f"; or upgrade your battery to {t['min_wh_battery']} Wh"
+            )
     else:
         score = 0.0
         gap = f"No power backup — add battery ({t['min_wh_battery']} Wh) or generator ({t['min_w_generator']} W)"
+        if unfuelled:
+            gap = (
+                "Your generator has no fuel stored, so you have no working backup power — "
+                + _fuel_advice(answers, target)
+            )
     return score, gap
 
 
 def can_power_heat(answers: dict[str, Any]) -> bool:
     """Whether the household's backup power can run a plug-in heat source."""
     t = SCORING_THRESHOLDS["powered_heat"]
-    generator_w = _parse_float(answers.get("power_generator_watts", 0))
+    generator_w = usable_generator_watts(answers)
     battery_wh = _parse_float(answers.get("power_battery_wh", 0))
     return generator_w >= t["min_w_generator"] or battery_wh >= t["min_wh_battery"]
+
+
+HEAT_TYPES = ("wood_stove", "natural_gas", "propane")
+HEAT_NAMES = {
+    "wood_stove": "wood stove",
+    "natural_gas": "gas fireplace",
+    "propane": "propane heater",
+}
+HEAT_FUEL_NAMES = {"wood_stove": "firewood", "propane": "propane"}
+
+
+def heat_source_type(answers: dict[str, Any]) -> str | None:
+    """The fuel-burning heat source they have, or None."""
+    if not _parse_bool(answers.get("heat_grid_independent", False)):
+        return None
+    kind = str(answers.get("heat_independent_type") or "wood_stove")
+    return kind if kind in HEAT_TYPES else "wood_stove"
+
+
+def heat_fuel_days(answers: dict[str, Any]) -> float:
+    """
+    Days their fuel-burning heat can run. 0 without one or without fuel for it;
+    infinity for a gas fireplace on the gas line, which keeps flowing in an outage.
+    """
+    kind = heat_source_type(answers)
+    if kind is None:
+        return 0.0
+    if kind == "natural_gas":
+        return float("inf")
+    return max(0.0, _parse_float(answers.get("heat_fuel_days", 0)))
 
 
 def _score_heat(answers: dict[str, Any]) -> tuple[float, str | None]:
     t = SCORING_THRESHOLDS["heat"]
     pt = SCORING_THRESHOLDS["powered_heat"]
-    grid_independent = _parse_bool(answers.get("heat_grid_independent", False))
+    kind = heat_source_type(answers)
+    fuel_days = heat_fuel_days(answers)
     powered_source = _parse_bool(answers.get("heat_powered_source", False))
     spare_blankets = _parse_bool(answers.get("heat_spare_blankets", False))
     # A pellet stove or furnace counts as a working heat source when backup power can run it.
-    has_heat = grid_independent or (powered_source and can_power_heat(answers))
-    score = 0.0
-    if has_heat:
-        score += t["source_points"]
+    powered_ok = powered_source and can_power_heat(answers)
+    # A wood stove or propane heater counts in proportion to the fuel on hand.
+    burner_share = min(1.0, fuel_days / t["fuel_target_days"])
+    source_share = 1.0 if powered_ok else burner_share
+    score = t["source_points"] * source_share
     if spare_blankets:
         score += t["bedding_points"]
     gap = None
     if score < 100:
         parts = []
-        if not has_heat:
-            if powered_source:
+        if source_share < 1:
+            if kind is not None and fuel_days == 0:
+                parts.append(
+                    f"get {HEAT_FUEL_NAMES[kind]} for your {HEAT_NAMES[kind]} — "
+                    "it can't heat anything without fuel"
+                )
+            elif kind is not None:
+                parts.append(
+                    f"get more {HEAT_FUEL_NAMES[kind]} (about {fuel_days:g} days now, "
+                    f"aim for {t['fuel_target_days']})"
+                )
+            elif powered_source:
                 parts.append(
                     f"get backup power for your heat source (a {pt['min_w_generator']} W+ "
-                    f"generator or {pt['min_wh_battery']} Wh+ battery)"
+                    f"generator with fuel or {pt['min_wh_battery']} Wh+ battery)"
                 )
             else:
-                parts.append("add a grid-independent heat source")
+                parts.append("add a heat source that works without power")
         if not spare_blankets:
             parts.append("stock spare blankets or sleeping bags")
         gap = "To improve: " + " and ".join(parts) if parts else None
@@ -259,7 +389,7 @@ def has_medical_device_backup(answers: dict[str, Any]) -> bool:
     t = SCORING_THRESHOLDS["medical_device"]
     return (
         _parse_float(answers.get("power_battery_wh", 0)) >= t["min_wh_battery"]
-        or _parse_float(answers.get("power_generator_watts", 0)) >= t["min_w_generator"]
+        or usable_generator_watts(answers) >= t["min_w_generator"]
     )
 
 

@@ -78,7 +78,8 @@ class TestWaterScoring:
 
 class TestFoodScoring:
     def test_14_days_with_cooking_is_100(self):
-        result = _score("food", {"food_days_stored": 14, "food_manual_cooking": True})
+        result = _score("food", {"food_days_stored": 14, "food_manual_cooking": True,
+                                 "food_cooking_fuel_days": 7})
         assert result.score == 100.0
         assert result.severity == "good"
 
@@ -88,7 +89,8 @@ class TestFoodScoring:
         assert result.severity == "warning"
 
     def test_7_days_with_cooking_is_75(self):
-        result = _score("food", {"food_days_stored": 7, "food_manual_cooking": True})
+        result = _score("food", {"food_days_stored": 7, "food_manual_cooking": True,
+                                 "food_cooking_fuel_days": 10})
         assert abs(result.score - 75.0) < 1.0
 
     def test_zero_days_is_critical(self):
@@ -97,8 +99,31 @@ class TestFoodScoring:
         assert result.severity == "critical"
 
     def test_string_true_for_checkbox(self):
-        result = _score("food", {"food_days_stored": 14, "food_manual_cooking": "true"})
+        result = _score("food", {"food_days_stored": 14, "food_manual_cooking": "true",
+                                 "food_cooking_fuel_days": "7"})
         assert result.score == 100.0
+
+    def test_stove_without_fuel_counts_as_no_cooking(self):
+        result = _score("food", {"food_days_stored": 14, "food_manual_cooking": True,
+                                 "food_cooking_type": "camp_stove"})
+        assert result.score == 50.0
+        assert "get fuel canisters for your camp stove" in result.gap_summary
+
+    def test_partial_cooking_fuel_scales(self):
+        result = _score("food", {"food_days_stored": 14, "food_manual_cooking": True,
+                                 "food_cooking_type": "bbq_propane", "food_cooking_fuel_days": 3.5})
+        assert result.score == 75.0
+        assert "get more propane" in result.gap_summary
+
+    def test_gas_stove_top_needs_no_stored_fuel(self):
+        result = _score("food", {"food_days_stored": 14, "food_manual_cooking": True,
+                                 "food_cooking_type": "gas_range"})
+        assert result.score == 100.0
+
+    def test_cooking_type_ignored_without_cooking_tick(self):
+        result = _score("food", {"food_days_stored": 14, "food_cooking_type": "gas_range"})
+        assert result.score == 50.0
+        assert "add a way to cook" in result.gap_summary
 
 
 # ── Power ──────────────────────────────────────────────────────────────────
@@ -114,12 +139,22 @@ class TestPowerScoring:
                                   "power_generator_fuel": "gasoline", "power_fuel_litres": 18})
         assert result.score == 100.0
 
-    def test_generator_with_no_fuel_is_half_credit(self):
+    def test_generator_with_no_fuel_counts_as_no_generator(self):
         result = _score("power", {"power_generator_watts": 3500, "power_generator_fuel": "gasoline"})
-        assert result.score == 50.0
+        assert result.score == 0.0
         assert "no fuel stored" in result.gap_summary
         assert "about 42 L of gasoline" in result.gap_summary  # 3.5 kW x 0.5 x 24
         assert "switch to propane" in result.gap_summary
+
+    def test_unfuelled_generator_with_small_battery_scores_like_battery_alone(self):
+        result = _score("power", {"power_generator_watts": 3500, "power_battery_wh": 500})
+        assert result.score == 50.0
+        assert "no fuel stored" in result.gap_summary
+
+    def test_medical_device_not_backed_by_unfuelled_generator(self):
+        result = _score("medications", {"medications_power_device": True,
+                                        "power_generator_watts": 3500})
+        assert result.severity == "critical"
 
     def test_partial_fuel_scales_score(self):
         result = _score("power", {"power_generator_watts": 2000, "power_generator_fuel": "gasoline",
@@ -160,7 +195,8 @@ class TestPowerScoring:
 
 class TestHeatScoring:
     def test_independent_with_bedding_is_100(self):
-        result = _score("heat", {"heat_grid_independent": True, "heat_spare_blankets": True})
+        result = _score("heat", {"heat_grid_independent": True, "heat_independent_type": "natural_gas",
+                                 "heat_spare_blankets": True})
         assert result.score == 100.0
 
     def test_grid_dependent_no_bedding_is_critical(self):
@@ -169,7 +205,8 @@ class TestHeatScoring:
         assert result.severity == "critical"
 
     def test_independent_no_bedding_is_60(self):
-        result = _score("heat", {"heat_grid_independent": True, "heat_spare_blankets": False})
+        result = _score("heat", {"heat_grid_independent": True, "heat_independent_type": "wood_stove",
+                                 "heat_fuel_days": 7, "heat_spare_blankets": False})
         assert result.score == 60.0
         assert result.severity == "warning"
 
@@ -354,6 +391,17 @@ class TestWellWater:
         assert result.score == 100.0
         assert result.gap_summary is None
 
+    def test_well_pump_on_unfuelled_generator_is_not_backup(self):
+        result = _score("water", {"water_well": True, "water_well_backup": True,
+                                  "water_litres_stored": 0, "power_generator_watts": 3500})
+        assert result.score == 0.0
+        assert "store fuel for the generator that runs your well pump" in result.gap_summary
+
+    def test_well_pump_on_fuelled_generator_is_full_score(self):
+        result = _score("water", {"water_well": True, "water_well_backup": True,
+                                  "power_generator_watts": 3500, "power_fuel_litres": 10})
+        assert result.score == 100.0
+
     def test_well_without_backup_scores_on_stored_water(self):
         result = _score("water", {"water_well": True, "water_litres_stored": 72}, _household(adults=2))
         assert result.score == 50.0
@@ -365,11 +413,37 @@ class TestWellWater:
         assert result.score == 0.0
 
 
-class TestPoweredHeat:
-    def test_pellet_stove_with_generator_counts_as_heat(self):
-        result = _score("heat", {"heat_powered_source": True, "power_generator_watts": 3500,
+class TestFuelledHeat:
+    def test_wood_stove_without_firewood_counts_as_no_heat(self):
+        result = _score("heat", {"heat_grid_independent": True, "heat_independent_type": "wood_stove",
+                                 "heat_spare_blankets": True})
+        assert result.score == 40.0
+        assert "get firewood for your wood stove" in result.gap_summary
+
+    def test_propane_heater_with_part_week_scales(self):
+        result = _score("heat", {"heat_grid_independent": True, "heat_independent_type": "propane",
+                                 "heat_fuel_days": 3.5, "heat_spare_blankets": True})
+        assert result.score == 70.0
+        assert "get more propane" in result.gap_summary
+
+    def test_gas_fireplace_needs_no_stored_fuel(self):
+        result = _score("heat", {"heat_grid_independent": True, "heat_independent_type": "natural_gas",
                                  "heat_spare_blankets": True})
         assert result.score == 100.0
+
+
+class TestPoweredHeat:
+    def test_pellet_stove_with_fuelled_generator_counts_as_heat(self):
+        result = _score("heat", {"heat_powered_source": True, "power_generator_watts": 3500,
+                                 "power_generator_fuel": "gasoline", "power_fuel_litres": 20,
+                                 "heat_spare_blankets": True})
+        assert result.score == 100.0
+
+    def test_pellet_stove_with_unfuelled_generator_does_not_count(self):
+        result = _score("heat", {"heat_powered_source": True, "power_generator_watts": 3500,
+                                 "heat_spare_blankets": True})
+        assert result.score == 40.0
+        assert "backup power for your heat source" in result.gap_summary
 
     def test_pellet_stove_with_big_battery_counts_as_heat(self):
         result = _score("heat", {"heat_powered_source": True, "power_battery_wh": 2000})
@@ -384,4 +458,4 @@ class TestPoweredHeat:
     def test_generator_alone_without_powered_heat_source_is_not_heat(self):
         result = _score("heat", {"power_generator_watts": 5000})
         assert result.score == 0.0
-        assert "grid-independent heat source" in result.gap_summary
+        assert "heat source that works without power" in result.gap_summary
