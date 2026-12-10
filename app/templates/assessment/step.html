@@ -9,92 +9,95 @@
   'medications': 'Medications & Medical Devices',
   'misc': 'Pet, Vehicle & Financial Readiness'
 } %}
-{% block title %}Step {{ step_number }} of {{ total_steps }}{% endblock %}
+{% set category_icons = {
+  'water': '💧',
+  'food': '🥫',
+  'power': '⚡',
+  'heat': '🔥',
+  'communication': '📻',
+  'first_aid': '🩺',
+  'medications': '💊',
+  'misc': '🚗'
+} %}
+{% block title %}Step {{ step_number }} — {{ category_labels.get(category, category) }}{% endblock %}
 {% block content %}
+
 <div id="wizard-container">
-  <!-- Progress bar -->
-  <div class="mb-6">
-    <div class="flex justify-between text-xs text-slate-400 mb-2">
-      <span>Step {{ step_number }} of {{ total_steps }}</span>
-      <span>{{ ((step_number / total_steps) * 100) | int }}% complete</span>
+
+  <!-- Progress -->
+  <div class="gf-progress">
+    <div class="gf-progress-info">
+      <span>Step {{ step_number }} of {{ total_steps }} — <strong style="color:var(--white)">{{ category_labels.get(category, category) }}</strong></span>
+      <span>{{ ((step_number / total_steps) * 100) | int }}%</span>
     </div>
-    <div class="w-full bg-slate-700 rounded-full h-2">
-      <div class="bg-blue-500 h-2 rounded-full transition-all"
-           style="width: {{ ((step_number / total_steps) * 100) | int }}%"></div>
+    <div class="gf-progress-track">
+      <div class="gf-progress-fill" style="width:{{ ((step_number / total_steps) * 100) | int }}%"></div>
     </div>
   </div>
 
-  <div class="rounded-xl border border-[#0f3460] bg-[#16213e] p-6">
-    <h2 class="text-xl font-bold text-white mb-6">{{ category_labels.get(category, category) }}</h2>
+  <div class="card frost" style="max-width:640px;">
+    <div style="font-size:28px;margin-bottom:4px;">{{ category_icons.get(category, '◈') }}</div>
+    <div class="eyebrow">{{ category_labels.get(category, category) }}</div>
 
     <form
       hx-post="/assessment/step/{{ step_number }}"
       hx-target="#wizard-container"
       hx-swap="outerHTML"
       hx-headers='{"HX-Request": "true"}'
-      class="space-y-5"
+      class="gf-form mt-16"
     >
       {% for q in questions %}
-        <div>
-          <label class="block text-sm font-medium text-slate-300 mb-2" for="{{ q.key }}">
-            {{ q.label }}
-            {% if q.get('unit') %}<span class="text-slate-500 text-xs">({{ q.unit }})</span>{% endif %}
+      <div class="gf-field">
+        <label class="gf-label" for="{{ q.key }}">
+          {{ q.label }}
+          {% if q.get('unit') %}<span class="text-xs text-muted">({{ q.unit }})</span>{% endif %}
+        </label>
+
+        {% set raw_val = existing_answers.get(q.key, '') %}
+
+        {% if q.input_type == 'checkbox' %}
+          {% set checked = (raw_val == 'true' or raw_val == True) %}
+          <label class="gf-check">
+            <input type="checkbox" id="{{ q.key }}" name="{{ q.key }}"
+                   {% if checked %}checked{% endif %} />
+            <span class="gf-check-label">Yes</span>
           </label>
 
-          {% set raw_val = existing_answers.get(q.key, '') %}
+        {% elif q.input_type == 'number' %}
+          {% set num_val = raw_val | float if raw_val else q.get('default', 0) %}
+          <input class="gf-input {% if errors.get(q.key) %}error{% endif %}"
+                 type="number" id="{{ q.key }}" name="{{ q.key }}"
+                 value="{{ num_val | int if num_val == num_val | int else num_val }}"
+                 min="{{ q.get('min', 0) }}" max="{{ q.get('max', '') }}" />
+          {% if errors.get(q.key) %}<span class="gf-error">{{ errors[q.key] }}</span>{% endif %}
 
-          {% if q.input_type == 'checkbox' %}
-            {% set checked = (raw_val == 'true' or raw_val == True) %}
-            <label class="flex items-center gap-3 cursor-pointer">
-              <input type="checkbox" id="{{ q.key }}" name="{{ q.key }}"
-                     {% if checked %}checked{% endif %}
-                     class="w-4 h-4 rounded border-slate-500 bg-slate-700 text-blue-500 focus:ring-blue-400 focus:ring-2" />
-              <span class="text-slate-300 text-sm">Yes</span>
-            </label>
+        {% elif q.input_type == 'select' %}
+          <select class="gf-select" id="{{ q.key }}" name="{{ q.key }}">
+            {% for opt in q.get('options', []) %}
+              <option value="{{ opt }}" {% if raw_val == opt %}selected{% endif %}>
+                {{ opt.replace('_', ' ').title() }}
+              </option>
+            {% endfor %}
+          </select>
 
-          {% elif q.input_type == 'number' %}
-            {% set num_val = raw_val | float if raw_val else q.get('default', 0) %}
-            <input type="number" id="{{ q.key }}" name="{{ q.key }}"
-                   value="{{ num_val | int if num_val == num_val | int else num_val }}"
-                   min="{{ q.get('min', 0) }}" max="{{ q.get('max', '') }}"
-                   class="w-full bg-slate-800 border {{ 'border-[#ff4444]' if errors.get(q.key) else 'border-slate-600' }} rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-400" />
-            {% if errors.get(q.key) %}<p class="text-[#ff4444] text-xs mt-1">{{ errors[q.key] }}</p>{% endif %}
-
-          {% elif q.input_type == 'select' %}
-            <select id="{{ q.key }}" name="{{ q.key }}"
-                    class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-400">
-              {% for opt in q.get('options', []) %}
-                <option value="{{ opt }}" {% if raw_val == opt %}selected{% endif %}>
-                  {{ opt.replace('_', ' ').title() }}
-                </option>
-              {% endfor %}
-            </select>
-
-          {% elif q.input_type == 'date' %}
-            <input type="date" id="{{ q.key }}" name="{{ q.key }}"
-                   value="{{ raw_val if raw_val else '' }}"
-                   class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-400" />
-          {% endif %}
-        </div>
+        {% elif q.input_type == 'date' %}
+          <input class="gf-input" type="date" id="{{ q.key }}" name="{{ q.key }}"
+                 value="{{ raw_val if raw_val else '' }}" />
+        {% endif %}
+      </div>
       {% endfor %}
 
-      <div class="flex gap-3 pt-2">
-        <button type="submit"
-                class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 px-6 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400">
-          {% if step_number == total_steps %}Finish & See Results{% else %}Next →{% endif %}
+      <div class="flex-gap mt-8">
+        <button type="submit" class="btn">
+          {% if step_number == total_steps %}Finish & See Results ✓{% else %}Next →{% endif %}
         </button>
         {% if step_number > 1 %}
-          <a href="/assessment/step/{{ step_number - 1 }}"
-             class="px-4 py-2 rounded-lg border border-slate-600 text-slate-400 hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400">
-            ← Back
-          </a>
+          <a href="/assessment/step/{{ step_number - 1 }}" class="btn outline">← Back</a>
         {% endif %}
-        <a href="/dashboard/"
-           class="px-4 py-2 rounded-lg border border-slate-600 text-slate-400 hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm">
-          Save & Exit
-        </a>
+        <a href="/dashboard/" class="btn outline sm" style="margin-left:auto;">Save & Exit</a>
       </div>
     </form>
   </div>
+
 </div>
 {% endblock %}

@@ -1,71 +1,69 @@
 {% extends "base.html" %}
-{% block title %}Your Readiness Results{% endblock %}
+{% block title %}Readiness Results{% endblock %}
 {% block content %}
-<div class="mb-8">
-  <h1 class="text-2xl font-bold text-white mb-1">Readiness Results</h1>
-  <p class="text-slate-400 text-sm">{{ household.display_name }} &nbsp;·&nbsp; {{ household.city_region }}</p>
-</div>
 
-<!-- Overall score -->
-<div class="rounded-xl border border-[#0f3460] bg-[#16213e] p-6 mb-6 text-center">
-  <div class="text-6xl font-bold mb-2
-    {% if assessment.overall_score >= 70 %}text-[#44ff88]
-    {% elif assessment.overall_score >= 40 %}text-[#ffaa00]
-    {% else %}text-[#ff4444]{% endif %}">
-    {{ assessment.overall_score | int }}%
+<section class="section">
+  <div class="eyebrow">READINESS ASSESSMENT</div>
+  <div class="flex-between mb-24" style="flex-wrap:wrap;gap:16px;">
+    <div>
+      <h2 style="margin-bottom:4px;">{{ household.display_name }}</h2>
+      <div class="text-muted text-sm">📍 {{ household.city_region }}</div>
+    </div>
+    <div style="text-align:right;">
+      {% set sev = 'good' if assessment.overall_score >= 70 else 'warning' if assessment.overall_score >= 40 else 'critical' %}
+      <div class="score-big {{ sev }}">{{ assessment.overall_score | int }}%</div>
+      <div class="text-muted text-xs mt-4">
+        {% if assessment.overall_score >= 70 %}Well prepared{% elif assessment.overall_score >= 40 %}Some gaps{% else %}Critical gaps{% endif %}
+      </div>
+    </div>
   </div>
-  <div class="text-slate-400 text-sm mb-1">Overall Readiness Score</div>
-  <div class="text-xs
-    {% if assessment.overall_score >= 70 %}text-[#44ff88]
-    {% elif assessment.overall_score >= 40 %}text-[#ffaa00]
-    {% else %}text-[#ff4444]{% endif %}">
-    {% if assessment.overall_score >= 70 %}Good — well prepared{% elif assessment.overall_score >= 40 %}Warning — some gaps to address{% else %}Critical — significant gaps{% endif %}
+
+  <!-- Overall meter -->
+  <div class="meter mb-24">
+    <div class="meter-fill {{ sev }}" style="width:{{ assessment.overall_score | int }}%"></div>
   </div>
-</div>
 
-<!-- Category grid -->
-<h2 class="text-lg font-semibold text-white mb-3">Category Scores</h2>
-<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
-  {% for score in scores %}
-    {% include "partials/score_card.html" %}
-  {% endfor %}
-</div>
-
-<!-- Recommendations section -->
-<div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-  <h2 class="text-lg font-semibold text-white">Recommendations</h2>
-  <div class="flex items-center gap-3">
-    <label class="text-sm text-slate-400 shrink-0" for="budget-input">Budget ($):</label>
-    <input type="number" id="budget-input" name="budget" min="0" placeholder="No limit"
-           hx-post="/results/{{ assessment.id }}/recommendations/filter"
-           hx-trigger="change delay:500ms, keyup changed delay:800ms"
-           hx-target="#recommendations-container"
-           hx-include="[name='budget']"
-           class="w-32 bg-[#16213e] border border-[#0f3460] rounded-lg px-3 py-1.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+  <!-- Category grid -->
+  <h3 class="text-muted text-sm" style="letter-spacing:2px;text-transform:uppercase;margin-bottom:14px;">Category Scores</h3>
+  <div class="grid-auto mb-32" style="margin-bottom:36px;">
+    {% for score in scores %}
+      {% include "partials/score_card.html" %}
+    {% endfor %}
   </div>
-</div>
 
-<div id="recommendations-container"
-     hx-get="/results/{{ assessment.id }}/recommendations"
-     hx-trigger="load"
-     hx-swap="innerHTML">
-  <!-- Loading spinner -->
-  <div class="text-center py-12">
-    <div class="inline-block w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-    <p class="text-slate-400 text-sm">Generating recommendations…</p>
+  <!-- Recommendations -->
+  <div class="flex-between mb-16" style="flex-wrap:wrap;gap:12px;">
+    <div>
+      <div class="eyebrow">GAP RECOMMENDATIONS</div>
+      <h3 style="margin:4px 0 0;">What to buy &amp; where</h3>
+    </div>
+    <div class="budget-row" style="margin:0;">
+      <label for="budget-input">Budget ($)</label>
+      <input type="number" id="budget-input" name="budget"
+             min="0" placeholder="No limit"
+             hx-post="/results/{{ assessment.id }}/recommendations/filter"
+             hx-trigger="change delay:500ms, keyup changed delay:800ms"
+             hx-target="#recommendations-container"
+             hx-include="[name='budget']" />
+    </div>
   </div>
-</div>
 
-<div class="mt-8 flex gap-3">
-  <form method="POST" action="/assessment/start">
-    <button type="submit"
-            class="px-6 py-2 rounded-lg border border-slate-600 text-slate-300 hover:text-white hover:border-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm">
-      Re-take Assessment
-    </button>
-  </form>
-  <a href="/dashboard/"
-     class="px-6 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm">
-    Dashboard
-  </a>
-</div>
+  <div id="recommendations-container"
+       hx-get="/results/{{ assessment.id }}/recommendations"
+       hx-trigger="load"
+       hx-swap="innerHTML">
+    <div class="gf-spinner">
+      <div class="gf-spinner-ring"></div>
+      <p>Generating personalised recommendations…</p>
+    </div>
+  </div>
+
+  <div class="flex-gap mt-24">
+    <form method="POST" action="/assessment/start" style="margin:0;">
+      <button type="submit" class="btn outline">Re-take Assessment</button>
+    </form>
+    <a href="/dashboard/" class="btn">Dashboard</a>
+  </div>
+</section>
+
 {% endblock %}

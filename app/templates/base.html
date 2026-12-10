@@ -1,38 +1,42 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{% block title %}Great Storm Planner{% endblock %} ⚡</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            storm: {
-              bg: '#1a1a2e',
-              card: '#16213e',
-              border: '#0f3460',
-            }
-          }
-        }
-      }
-    }
-  </script>
-  <script src="https://unpkg.com/htmx.org@2.0.0"></script>
-  <style>
-    body { background-color: #1a1a2e; color: #e2e8f0; }
-  </style>
+  <title>{% block title %}Gridfrost{% endblock %} — Ready when the grid isn't</title>
+  <link rel="stylesheet" href="/static/gridfrost.css" />
+  <script src="https://unpkg.com/htmx.org@2.0.0" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
-<body class="min-h-full font-sans">
-  {% include "partials/nav.html" %}
-  <main class="max-w-4xl mx-auto px-4 py-8">
+<body>
+  <header class="gf-header">
+    <div class="gf-header-inner">
+      <a class="logo" href="/">❄ GRIDFROST</a>
+      <div class="gf-nav">
+        <div class="nav-links" style="display:flex;gap:20px;">
+          {% if request.session.get("household_id") %}
+            <a href="/dashboard/">Dashboard</a>
+            <a href="/assessment/resume">Assessment</a>
+          {% endif %}
+        </div>
+        {% if request.session.get("household_id") %}
+          <span class="active-household">
+            Active: <strong>{{ request.session.get("household_name", "Household") }}</strong>
+          </span>
+          <form method="POST" action="/households/logout" style="margin:0">
+            <button type="submit" class="btn outline sm">Switch</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="gf-main">
     {% block content %}{% endblock %}
   </main>
-  <footer class="mt-16 py-4 text-center text-xs text-slate-500 border-t border-[#0f3460]">
-    Made with IBM Bob
+
+  <footer class="gf-footer">
+    GRIDFROST / Ice Storm Preparedness &nbsp;·&nbsp; Made with IBM Bob
   </footer>
 </body>
 </html>

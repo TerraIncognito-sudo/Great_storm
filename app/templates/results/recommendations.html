@@ -1,29 +1,30 @@
 {% if llm_warning %}
-  <div class="mb-4 p-3 rounded-lg bg-red-900/30 border border-[#ff4444] text-sm text-[#ff4444]">
-    ⚠️ Could not reach the AI recommendation service. Please check your API key and try again.
-  </div>
+<div class="gf-alert error">
+  ⚠ Could not reach the AI recommendation service. Check your OpenRouter API key and try again.
+</div>
 {% endif %}
+
 {% if tavily_notice %}
-  <div class="mb-4 p-3 rounded-lg bg-yellow-900/20 border border-[#ffaa00] text-sm text-[#ffaa00]">
-    ℹ️ Retailer links are temporarily unavailable. Recommendations are shown without store links.
-  </div>
+<div class="gf-alert info">
+  ℹ Retailer links are temporarily unavailable. Recommendations shown without store links.
+</div>
 {% endif %}
 
 {% if not recommendations %}
-  <div class="text-center py-12 text-slate-400">
-    <div class="text-4xl mb-3">🌟</div>
-    <p class="font-semibold text-white mb-1">No gaps found!</p>
-    <p class="text-sm">All categories are in good shape. Keep up the great work.</p>
-  </div>
+<div class="card" style="text-align:center;padding:48px 24px;">
+  <div style="font-size:40px;margin-bottom:12px;">🌟</div>
+  <div style="font-size:18px;font-weight:700;color:var(--white);margin-bottom:6px;">No gaps found</div>
+  <div class="text-muted text-sm">All categories are in good shape. Keep it up.</div>
+</div>
 {% else %}
-  <div class="space-y-3">
-    {% for rec in recommendations %}
-      {% include "partials/recommendation_card.html" %}
-    {% endfor %}
-  </div>
-  {% if budget is not none %}
-    <p class="text-xs text-slate-500 mt-3">
-      Showing recommendations within a ${{ budget | int }} budget. Dimmed items exceed remaining budget.
-    </p>
-  {% endif %}
+<div style="display:flex;flex-direction:column;gap:10px;">
+  {% for rec in recommendations %}
+    {% include "partials/recommendation_card.html" %}
+  {% endfor %}
+</div>
+{% if budget is not none %}
+<div class="text-xs text-muted mt-16">
+  Showing recommendations within a ${{ budget | int }} budget. Dimmed items exceed the remaining budget.
+</div>
+{% endif %}
 {% endif %}

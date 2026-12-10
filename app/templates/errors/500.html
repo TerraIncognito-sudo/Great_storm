@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Error{% endblock %}
 {% block content %}
-<div class="text-center py-20">
-  <div class="text-6xl mb-6">⚡</div>
-  <h1 class="text-2xl font-bold text-[#ff4444] mb-3">Something went wrong</h1>
-  <p class="text-slate-400 mb-6">An unexpected error occurred. Please try again.</p>
-  <a href="/" class="inline-block bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 px-6 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400">
-    Go Home
-  </a>
+<div style="text-align:center;padding:80px 24px;">
+  <div style="font-size:56px;margin-bottom:16px;">❄</div>
+  <div class="eyebrow" style="color:var(--critical);">SYSTEM ERROR</div>
+  <h2 style="color:var(--critical);margin-top:8px;">Something went wrong</h2>
+  <p class="text-muted" style="max-width:400px;margin:12px auto 28px;">
+    An unexpected error occurred. Please try again or return to the home page.
+  </p>
+  <a href="/" class="btn">Go Home</a>
 </div>
 {% endblock %}

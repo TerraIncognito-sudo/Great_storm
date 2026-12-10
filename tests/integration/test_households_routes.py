@@ -18,7 +18,7 @@ async def test_get_households_no_profiles_redirects_to_new(client: AsyncClient):
 async def test_get_households_no_profiles_follows_redirect(client: AsyncClient):
     response = await client.get("/households/")
     assert response.status_code == 200
-    assert "Create Your Household" in response.text
+    assert "Create your household" in response.text
 
 
 @pytest.mark.anyio
