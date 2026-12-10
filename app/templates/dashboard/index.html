@@ -1,77 +1,158 @@
 {% extends "base.html" %}
-{% block title %}Dashboard{% endblock %}
+{% block title %}My readiness{% endblock %}
 {% block content %}
+{% set overall = latest_assessment.overall_score if latest_assessment else None %}
+{% set sev = overall | severity %}
 
-{% if not latest_assessment %}
-<!-- No assessment yet — show hero -->
-<section class="hero frost" style="margin-bottom:32px;">
-  <div class="hero-copy">
-    <div class="eyebrow">WINTER RESILIENCE / EXTENDED OUTAGE PREPAREDNESS</div>
-    <h1>When the grid freezes,<br><span>will you be ready?</span></h1>
-    <p>Ice storms can knock out power for days. Find out how prepared {{ household.display_name }} is — and exactly what to do about it.</p>
-    <div class="hero-actions">
-      <form method="POST" action="/assessment/start" style="margin:0;">
-        <button type="submit" class="btn">Check my readiness →</button>
-      </form>
-    </div>
-  </div>
-</section>
-
-{% elif latest_assessment.status == 'in_progress' %}
-<!-- In-progress assessment -->
-<section class="section">
-  <div class="eyebrow">{{ household.display_name }}</div>
-  <h2>Assessment in progress</h2>
-  <div class="card frost" style="max-width:560px;">
-    <div class="gf-alert warning" style="margin-bottom:0;">
-      You have an unfinished assessment. Resume to see your readiness score.
-    </div>
-    <div class="flex-gap mt-16">
-      <a href="/assessment/resume" class="btn">Resume Assessment →</a>
-      <form method="POST" action="/assessment/start" style="margin:0;">
-        <button type="submit" class="btn outline">Start Fresh</button>
-      </form>
-    </div>
-  </div>
-</section>
-
-{% else %}
-<!-- Completed assessment -->
-<section class="section">
-  <div class="flex-between mb-16">
-    <div>
-      <div class="eyebrow">{{ household.city_region }}</div>
-      <h2 style="margin-bottom:4px;">{{ household.display_name }}</h2>
-      <div class="text-muted text-sm">
-        {{ household.adults }} adult{{ 's' if household.adults != 1 else '' }}{% if household.children %} · {{ household.children }} child{{ 'ren' if household.children != 1 else '' }}{% endif %}{% if household.pets %} · {{ household.pets }} pet{{ 's' if household.pets != 1 else '' }}{% endif %}
-      </div>
-    </div>
-    <div style="text-align:right;">
-      {% set sev = 'good' if latest_assessment.overall_score >= 70 else 'warning' if latest_assessment.overall_score >= 40 else 'critical' %}
-      <div class="score-big {{ sev }}">{{ latest_assessment.overall_score | int }}%</div>
-      <div class="text-muted text-xs mt-4">overall readiness</div>
-    </div>
-  </div>
-
-  {% if latest_scores %}
-  <div class="meter" style="max-width:100%;margin-bottom:24px;">
-    <div class="meter-fill {{ sev }}" style="width:{{ latest_assessment.overall_score | int }}%"></div>
-  </div>
-
-  <div class="grid-auto mb-24">
-    {% for score in latest_scores %}
-      {% include "partials/score_card.html" %}
-    {% endfor %}
-  </div>
-  {% endif %}
-
-  <div class="flex-gap">
-    <a href="/results/{{ latest_assessment.id }}" class="btn">View Full Results →</a>
-    <form method="POST" action="/assessment/start" style="margin:0;">
-      <button type="submit" class="btn outline">Re-take Assessment</button>
+{% if in_progress %}
+<div class="notice warning">
+  <span><b>Assessment in progress</b> — {{ progress_steps }} of {{ total_steps }} steps answered. Pick up where you left off.</span>
+  <span class="actions" style="margin:0">
+    <a href="/assessment/resume" class="btn sm">Resume →</a>
+    <form method="POST" action="/assessment/start" class="inline-form"
+          onsubmit="return confirm('Discard your unfinished answers and start over?');">
+      <button type="submit" class="btn outline sm">Start over</button>
     </form>
-  </div>
-</section>
+  </span>
+</div>
 {% endif %}
 
+{% if not latest_assessment %}
+<section class="hero frost">
+  <div class="hero-copy">
+    <div class="eyebrow">{{ household.display_name | upper }} · {{ household.city_region | upper }}</div>
+    <h1>When the grid freezes,<br><span>will you be ready?</span></h1>
+    <p>Answer eight short questions about water, food, heat, power and more. We'll score {{ household.display_name }}'s readiness and build a budget-aware shopping list for the gaps.</p>
+    <div class="actions">
+      {% if in_progress %}
+        <a class="btn" href="/assessment/resume">Continue my assessment →</a>
+      {% else %}
+        <form method="POST" action="/assessment/start" class="inline-form">
+          <button type="submit" class="btn">Check my readiness →</button>
+        </form>
+      {% endif %}
+      <a class="btn outline" href="#tools">Explore planning tools</a>
+    </div>
+  </div>
+</section>
+<div class="strip"><b>❄ ICE STORM PREPAREDNESS</b><span>Plan beyond the first 72 hours. Prepare for heat, water, food, communication and backup power.</span></div>
+{% endif %}
+
+<section id="readiness" class="section">
+  <div class="eyebrow">YOUR OUTAGE COMMAND CENTRE</div>
+  <div class="section-head">
+    <h2>How ready is <span>{{ household.display_name }}</span>?</h2>
+    <a class="link" href="/households/{{ household.id }}/edit">{{ household | members }} · {{ household.city_region }} — edit</a>
+  </div>
+
+  <div class="dashboard">
+    <article class="card frost">
+      <div class="eyebrow">OVERALL READINESS</div>
+      {% if latest_assessment %}
+        <div class="score">{{ overall | int }}%</div>
+        <div class="meter"><div class="{{ sev }}" style="width:{{ overall | int }}%"></div></div>
+        <p><span class="chip {{ sev }}">{{ SEVERITY_TEXT[sev] }}</span>&nbsp;
+          {% set gaps = latest_scores | selectattr('severity', 'ne', 'good') | list %}
+          {% if gaps %}{{ gaps | length }} of {{ latest_scores | length }} categories need attention.{% else %}Every category is in good shape.{% endif %}
+        </p>
+        <small>Assessed {{ latest_assessment.completed_at.strftime('%b %-d, %Y') if latest_assessment.completed_at else '' }}. Water, heat and medications count double.</small>
+        <div class="actions">
+          <a href="/results/{{ latest_assessment.id }}" class="btn">See my plan →</a>
+          {% if not in_progress %}
+          <form method="POST" action="/assessment/start" class="inline-form">
+            <button type="submit" class="btn outline">Re-take assessment</button>
+          </form>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="score">—</div>
+        <div class="meter"><div style="width:{{ ((progress_steps / total_steps) * 100) | int }}%"></div></div>
+        <p>{% if in_progress %}{{ progress_steps }} of {{ total_steps }} steps answered.{% else %}No assessment yet. It takes about three minutes.{% endif %}</p>
+        <small>Your score measures preparedness against common outage targets, not actual safety.</small>
+        <div class="actions">
+          {% if in_progress %}
+            <a href="/assessment/resume" class="btn">Continue →</a>
+          {% else %}
+            <form method="POST" action="/assessment/start" class="inline-form">
+              <button type="submit" class="btn">Start assessment →</button>
+            </form>
+          {% endif %}
+        </div>
+      {% endif %}
+    </article>
+
+    <article class="card">
+      <h3>Readiness by category</h3>
+      <div class="cat-list">
+      {% if latest_scores %}
+        {% for score in latest_scores %}{% include "partials/category_row.html" %}{% endfor %}
+      {% else %}
+        {% for cat in CATEGORIES %}
+        <div class="cat-row">
+          <div class="cat-icon" aria-hidden="true">{{ CATEGORY_ICONS[cat] }}</div>
+          <div><div class="cat-name">{{ CATEGORY_LABELS[cat] }}</div><div class="cat-gap">{{ CATEGORY_TIPS[cat].split('. ')[0] }}.</div></div>
+          <div class="cat-score"><span class="chip none">To do</span></div>
+        </div>
+        {% endfor %}
+      {% endif %}
+      </div>
+    </article>
+  </div>
+</section>
+
+<section id="tools" class="section">
+  <div class="eyebrow">PLAN BEFORE THE STORM</div>
+  <h2>Build your survival essentials</h2>
+  <div class="grid">
+    <article class="card tool">
+      <div class="symbol">◈</div>
+      <h3>Water planner</h3>
+      <div class="fields">
+        <label>People<input id="people" type="number" min="1" max="100" value="{{ tool_people }}"></label>
+        <label>Days<input id="days" type="number" min="1" max="30" value="7"></label>
+      </div>
+      <div class="result" id="water" aria-live="polite"></div>
+      <p>Illustrative reserve at 4 litres per person per day; adjust for pets, health and other needs.</p>
+    </article>
+    <article class="card tool">
+      <div class="symbol">ϟ</div>
+      <h3>Backup power</h3>
+      <label>Battery capacity (Wh)<input id="capacity" type="number" min="0" value="{{ tool_battery }}"></label>
+      <label>Average load (W)<input id="load" type="number" min="1" value="100"></label>
+      <div class="result" id="runtime" aria-live="polite"></div>
+      <p>Estimate using 85% usable energy. Actual runtime varies by equipment and temperature.</p>
+    </article>
+    <article class="card">
+      <div class="symbol">❄</div>
+      <h3>Cold-weather plan</h3>
+      <p>Identify a safe heated location, gather warm layers and sleeping bags, and plan for anyone who depends on medical equipment.</p>
+      <a class="card-link" href="#guide">View winter safety guide →</a>
+    </article>
+  </div>
+</section>
+
+<section id="guide" class="section">
+  <div class="eyebrow">WHEN THE LIGHTS GO OUT</div>
+  <h2>Know what to do</h2>
+  <div class="grid">
+    <article class="card"><h3>Stay warm safely</h3><p>Never use outdoor heaters, barbecues or a gas oven to heat your home. Leave for a safe heated location if needed.</p></article>
+    <article class="card"><h3>Protect against CO</h3><p>Use generators outdoors, far from doors, windows and vents. Maintain working battery-backed carbon monoxide alarms.</p></article>
+    <article class="card"><h3>Stay informed</h3><p>Avoid downed power lines. Follow local emergency alerts and utility instructions.</p><a class="card-link" href="https://www.canada.ca/en/services/policing/emergencies/preparedness.html" target="_blank" rel="noopener">Canadian emergency preparedness ↗</a></article>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  function calc() {
+    const p = +$('people').value, d = +$('days').value, c = +$('capacity').value, l = +$('load').value;
+    $('water').textContent = p > 0 && d > 0 ? Math.round(p * d * 4) + ' L' : 'Enter valid values';
+    $('runtime').textContent = c >= 0 && l > 0 ? (c * .85 / l).toFixed(1) + ' hours' : 'Enter valid values';
+  }
+  ['people', 'days', 'capacity', 'load'].forEach(id => $(id).addEventListener('input', calc));
+  calc();
+})();
+</script>
 {% endblock %}

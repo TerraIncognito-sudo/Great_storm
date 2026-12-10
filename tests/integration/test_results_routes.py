@@ -45,7 +45,7 @@ STEP_ANSWERS = {
     5: {"comm_battery_radio": "", "comm_phone_power_bank": "", "comm_phone_days": "0"},
     6: {"first_aid_kit_present": "", "first_aid_cpr_trained": "", "first_aid_restock_date": ""},
     7: {"medications_required": "", "medications_days_supply": "0"},
-    8: {"misc_pet_food_days": "0", "misc_vehicle_fuel_pct": "10", "misc_cash_on_hand": "0", "misc_documents_backed_up": ""},
+    8: {"misc_pet_food_days": "0", "misc_vehicle_fuel_pct": "10", "misc_cash_on_hand": "0"},
 }
 
 

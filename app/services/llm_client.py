@@ -18,7 +18,21 @@ def get_openrouter_client() -> openai.AsyncOpenAI:
     return openai.AsyncOpenAI(
         api_key=settings.openrouter_api_key,
         base_url="https://openrouter.ai/api/v1",
+        timeout=90.0,
     )
+
+
+def _strip_fences(content: str) -> str:
+    """Some models wrap JSON in ```json fences despite JSON mode."""
+    text = content.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+        if text.rstrip().endswith("```"):
+            text = text.rstrip()[:-3]
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end > start:
+        text = text[start : end + 1]
+    return text
 
 
 async def chat_completion(
@@ -38,8 +52,8 @@ async def chat_completion(
             response_format={"type": "json_object"},
         )
         content = response.choices[0].message.content or ""
-        return response_format.model_validate_json(content)
+        return response_format.model_validate_json(_strip_fences(content))
     except ValidationError as exc:
         raise LLMParseError(f"Failed to parse LLM response: {exc}") from exc
-    except openai.OpenAIError as exc:
+    except (openai.OpenAIError, IndexError, AttributeError, TypeError) as exc:
         raise LLMParseError(f"OpenRouter API error: {exc}") from exc

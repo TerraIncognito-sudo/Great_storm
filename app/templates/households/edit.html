@@ -1,51 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Edit Household{% endblock %}
+{% block title %}Edit {{ household.display_name }}{% endblock %}
 {% block content %}
-
-<section class="section" style="max-width:520px;">
+<section class="section" style="padding-top:10px">
   <div class="eyebrow">EDIT HOUSEHOLD</div>
   <h2>{{ household.display_name }}</h2>
-
-  <form method="POST" action="/households/{{ household.id }}" class="gf-form">
-    <div class="gf-field">
-      <label class="gf-label" for="display_name">Household name</label>
-      <input class="gf-input {% if errors.display_name %}error{% endif %}"
-             type="text" id="display_name" name="display_name"
-             value="{{ household.display_name }}" />
-      {% if errors.display_name %}<span class="gf-error">{{ errors.display_name }}</span>{% endif %}
-    </div>
-
-    <div class="gf-field">
-      <label class="gf-label" for="city_region">City / Region</label>
-      <input class="gf-input {% if errors.city_region %}error{% endif %}"
-             type="text" id="city_region" name="city_region"
-             value="{{ household.city_region }}" />
-      {% if errors.city_region %}<span class="gf-error">{{ errors.city_region }}</span>{% endif %}
-    </div>
-
-    <div class="gf-grid-3">
-      <div class="gf-field">
-        <label class="gf-label">Adults</label>
-        <input class="gf-input" type="number" name="adults"
-               value="{{ household.adults }}" min="1" max="20" />
-      </div>
-      <div class="gf-field">
-        <label class="gf-label">Children</label>
-        <input class="gf-input" type="number" name="children"
-               value="{{ household.children }}" min="0" max="20" />
-      </div>
-      <div class="gf-field">
-        <label class="gf-label">Pets</label>
-        <input class="gf-input" type="number" name="pets"
-               value="{{ household.pets }}" min="0" max="20" />
-      </div>
-    </div>
-
-    <div class="flex-gap mt-8">
-      <button type="submit" class="btn">Save Changes</button>
-      <a href="/households/" class="btn outline">Cancel</a>
-    </div>
-  </form>
+  <div class="dashboard">
+    <article class="card">
+      <div class="eyebrow">GOOD TO KNOW</div>
+      <h3>Changes apply to your next assessment</h3>
+      <p>Scores from past assessments stay as they were. Re-take the assessment after changing household size to update your water and pet-food targets.</p>
+    </article>
+    <article class="card">
+      <h3>Household details</h3>
+      {% with action="/households/" ~ household.id, submit_label="Save changes", cancel_href=("/dashboard/" if request.session.get("household_id") == household.id else "/households/") %}
+        {% include "households/_form.html" %}
+      {% endwith %}
+    </article>
+  </div>
 </section>
-
 {% endblock %}

@@ -2,54 +2,59 @@ import logging
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.assessment_config.questions import CATEGORIES
 from app.database import get_db
-from app.models.assessment import Assessment
-from app.models.household import Household
 from app.models.score import CategoryScore
+from app.routers.assessment import (
+    _answered_steps,
+    _answers,
+    _current_household,
+    _in_progress,
+    _latest_complete,
+)
+from app.templating import templates
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
-templates = Jinja2Templates(directory="app/templates")
 
 
 @router.get("/", response_class=HTMLResponse)
 async def dashboard_home(request: Request, db: AsyncSession = Depends(get_db)):
-    household_id = request.session.get("household_id")
-    if not household_id:
-        return RedirectResponse("/households/", status_code=303)
-
-    h_result = await db.execute(select(Household).where(Household.id == household_id))
-    household = h_result.scalar_one_or_none()
+    household = await _current_household(request, db)
     if household is None:
-        request.session.clear()
         return RedirectResponse("/households/", status_code=303)
 
-    # Latest assessment
-    a_result = await db.execute(
-        select(Assessment)
-        .where(Assessment.household_id == household_id)
-        .order_by(Assessment.created_at.desc())
-        .limit(1)
-    )
-    latest_assessment = a_result.scalar_one_or_none()
+    latest = await _latest_complete(household.id, db)
+    in_progress = await _in_progress(household.id, db)
 
-    latest_scores = []
-    if latest_assessment:
-        s_result = await db.execute(
-            select(CategoryScore).where(CategoryScore.assessment_id == latest_assessment.id)
+    scores: list[CategoryScore] = []
+    latest_answers: dict = {}
+    if latest:
+        result = await db.execute(
+            select(CategoryScore).where(CategoryScore.assessment_id == latest.id)
         )
-        latest_scores = s_result.scalars().all()
+        order = {c: i for i, c in enumerate(CATEGORIES)}
+        scores = sorted(result.scalars().all(), key=lambda s: order.get(s.category, 99))
+        latest_answers = await _answers(latest.id, db)
+
+    progress_steps = 0
+    if in_progress:
+        progress_steps = len(_answered_steps(await _answers(in_progress.id, db)))
 
     return templates.TemplateResponse(
         request,
         "dashboard/index.html",
         {
             "household": household,
-            "latest_assessment": latest_assessment,
-            "latest_scores": latest_scores,
+            "latest_assessment": latest,
+            "latest_scores": scores,
+            "in_progress": in_progress,
+            "progress_steps": progress_steps,
+            "total_steps": len(CATEGORIES),
+            "tool_people": household.adults + household.children,
+            "tool_battery": int(float(latest_answers.get("power_battery_wh", 0) or 0)) or 1000,
         },
     )

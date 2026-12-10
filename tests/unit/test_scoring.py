@@ -243,7 +243,6 @@ class TestMiscScoring:
             "misc_pet_food_days": 7,
             "misc_vehicle_fuel_pct": 50,
             "misc_cash_on_hand": 100,
-            "misc_documents_backed_up": True,
         }, _household(pets=1))
         assert result.score == 100.0
 
@@ -253,7 +252,6 @@ class TestMiscScoring:
             "misc_pet_food_days": 0,
             "misc_vehicle_fuel_pct": 50,
             "misc_cash_on_hand": 100,
-            "misc_documents_backed_up": True,
         }, _household(pets=0))
         assert result.score == 100.0
 
@@ -261,16 +259,14 @@ class TestMiscScoring:
         result = _score("misc", {
             "misc_vehicle_fuel_pct": 10,
             "misc_cash_on_hand": 100,
-            "misc_documents_backed_up": True,
         }, _household(pets=0))
-        assert result.score == 75.0
+        assert result.score == 67.0
 
     def test_nothing_is_critical(self):
         result = _score("misc", {
             "misc_pet_food_days": 0,
             "misc_vehicle_fuel_pct": 0,
             "misc_cash_on_hand": 0,
-            "misc_documents_backed_up": False,
         }, _household(pets=1))
         assert result.score == 0.0
         assert result.severity == "critical"

@@ -1,37 +1,61 @@
 {% extends "base.html" %}
-{% block title %}Select Household{% endblock %}
+{% block title %}Choose your household{% endblock %}
 {% block content %}
+{% set active_id = request.session.get("household_id") %}
 
-<section class="section">
-  <div class="eyebrow">HOUSEHOLD PROFILES</div>
-  <h1 style="font-size:clamp(32px,4vw,52px);margin:14px 0 6px;">
-    When the grid freezes,<br><span style="color:var(--ice)">will you be ready?</span>
-  </h1>
-  <p class="text-muted mb-24">Select your household to continue, or create a new one.</p>
-
-  <div class="grid-2" style="max-width:860px;margin-bottom:32px;">
-    {% for h in households %}
-    <div class="hh-card">
-      <div class="hh-card-name">{{ h.display_name }}</div>
-      <div class="hh-card-location">📍 {{ h.city_region }}</div>
-      <div class="hh-card-members">
-        {{ h.adults }} adult{{ 's' if h.adults != 1 else '' }}{% if h.children %} · {{ h.children }} child{{ 'ren' if h.children != 1 else '' }}{% endif %}{% if h.pets %} · {{ h.pets }} pet{{ 's' if h.pets != 1 else '' }}{% endif %}
-      </div>
-      <div class="hh-card-actions">
-        <form method="POST" action="/households/{{ h.id }}/select" style="margin:0;flex:1;">
-          <button type="submit" class="btn" style="width:100%">Select →</button>
-        </form>
-        <a href="/households/{{ h.id }}/edit" class="btn outline sm">Edit</a>
-        <button class="btn danger sm"
-          onclick="if(confirm('Delete {{ h.display_name }}? This removes all assessment data.')) { fetch('/households/{{ h.id }}', {method:'DELETE'}).then(()=>window.location.href='/households/') }">
-          ✕
-        </button>
-      </div>
+<section class="hero frost">
+  <div class="hero-copy">
+    <div class="eyebrow">WINTER RESILIENCE / EXTENDED OUTAGE PREPAREDNESS</div>
+    <h1>When the grid freezes,<br><span>will you be ready?</span></h1>
+    <p>Ice storms can bring down power lines and leave homes without heat, electricity or essential services for days. Build your plan before the lights go out.</p>
+    <div class="actions">
+      <a class="btn" href="#households">Check my readiness →</a>
+      <a class="btn outline" href="#threat">Why ice storms matter</a>
     </div>
-    {% endfor %}
   </div>
-
-  <a href="/households/new" class="btn outline">+ New Household</a>
 </section>
 
+<div class="strip"><b>❄ ICE STORM PREPAREDNESS</b><span>Plan beyond the first 72 hours. Prepare for heat, water, food, communication and backup power.</span></div>
+
+<section id="households" class="section">
+  <div class="eyebrow">YOUR HOUSEHOLDS</div>
+  <h2>Who are we planning for?</h2>
+  <div class="grid">
+    {% for h in households %}
+    {% set s = scores.get(h.id) %}
+    <article class="card hh-card {% if h.id == active_id %}active{% endif %}">
+      <div class="eyebrow">{% if h.id == active_id %}ACTIVE HOUSEHOLD{% else %}HOUSEHOLD{% endif %}</div>
+      <h3>{{ h.display_name }}</h3>
+      <div class="hh-meta">📍 {{ h.city_region }}</div>
+      <div class="hh-meta">{{ h | members }}</div>
+      <div class="hh-score">
+        {% if s is not none %}
+          <strong>{{ s | int }}%</strong><span class="chip {{ s | severity }}">{{ SEVERITY_TEXT[s | severity] }}</span>
+        {% else %}
+          <span class="chip none">Not assessed yet</span>
+        {% endif %}
+      </div>
+      <div class="hh-actions">
+        <form method="POST" action="/households/{{ h.id }}/select">
+          <button type="submit" class="btn block">{% if h.id == active_id %}Continue →{% else %}Select →{% endif %}</button>
+        </form>
+        <a href="/households/{{ h.id }}/edit" class="btn outline sm">Edit</a>
+        <form method="POST" action="/households/{{ h.id }}/delete"
+              onsubmit="return confirm('Delete {{ h.display_name }}? This permanently removes all of its assessments and recommendations.');">
+          <button type="submit" class="btn danger sm" aria-label="Delete {{ h.display_name }}">Delete</button>
+        </form>
+      </div>
+    </article>
+    {% endfor %}
+    {% if can_create %}
+    <a class="card hh-card new" href="/households/new">
+      <div class="symbol">+</div>
+      <h3>Add a household</h3>
+      <p>Plan for a second home, family member or neighbour. Up to {{ max_profiles }} profiles.</p>
+    </a>
+    {% endif %}
+  </div>
+</section>
+
+{% include "partials/threat.html" %}
 {% endblock %}

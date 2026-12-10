@@ -25,6 +25,55 @@ CATEGORY_LABELS: dict[str, str] = {
     "misc": "Pet, Vehicle & Financial Readiness",
 }
 
+CATEGORY_SHORT: dict[str, str] = {
+    "water": "Water",
+    "food": "Food",
+    "power": "Power",
+    "heat": "Heat",
+    "communication": "Comms",
+    "first_aid": "First aid",
+    "medications": "Medications",
+    "misc": "Pets, fuel & cash",
+}
+
+CATEGORY_ICONS: dict[str, str] = {
+    "water": "◈",
+    "food": "▤",
+    "power": "ϟ",
+    "heat": "❄",
+    "communication": "◉",
+    "first_aid": "✚",
+    "medications": "⬡",
+    "misc": "◆",
+}
+
+CATEGORY_TIPS: dict[str, str] = {
+    "water": "Plan on about 4 litres per person per day. Pets count as half a person here. "
+    "Water mains and well pumps can stop working when the power is out.",
+    "food": "Pick shelf-stable food that needs little or no cooking. A camp stove or BBQ "
+    "must only ever be used outdoors.",
+    "power": "Even a small power station keeps phones, lights and a CPAP running. "
+    "Generators must run outdoors, far from windows and doors.",
+    "heat": "Ice storms often bring several days of cold. Plan a heat source that does not "
+    "need grid power, or a safe heated place you can go to.",
+    "communication": "Cell networks can be overloaded or down. A battery or hand-crank radio "
+    "keeps you on emergency broadcasts.",
+    "first_aid": "Falls on ice and injuries from clearing debris are common. Keep a kit stocked "
+    "and check expiry dates every year or two.",
+    "medications": "Pharmacies may be closed or unreachable. Aim for 30 days of essential "
+    "medication and a backup plan for powered medical devices.",
+    "misc": "Gas stations and ATMs need power too. Keep the tank at least half full "
+    "and some small bills at home.",
+}
+
+OPTION_LABELS: dict[str, str] = {
+    "none": "None",
+    "boiling": "Boiling (stove or fire)",
+    "filter_straw": "Filter straw",
+    "pump_filter": "Pump or gravity filter",
+    "tablets": "Purification tablets",
+}
+
 QUESTIONS: dict[str, list[dict]] = {
     "water": [
         {
@@ -160,6 +209,7 @@ QUESTIONS: dict[str, list[dict]] = {
         {
             "key": "medications_days_supply",
             "label": "Days of medication supply currently on hand",
+            "show_if": "medications_required",
             "input_type": "number",
             "min": 0,
             "max": 365,
@@ -176,7 +226,8 @@ QUESTIONS: dict[str, list[dict]] = {
     "misc": [
         {
             "key": "misc_pet_food_days",
-            "label": "Days of pet food currently on hand (0 if no pets)",
+            "label": "Days of pet food currently on hand",
+            "requires_pets": True,
             "input_type": "number",
             "min": 0,
             "max": 365,
@@ -200,12 +251,6 @@ QUESTIONS: dict[str, list[dict]] = {
             "max": 100000,
             "unit": "$",
             "default": 0,
-        },
-        {
-            "key": "misc_documents_backed_up",
-            "label": "Critical documents backed up (digital copy or physical copy offsite)",
-            "input_type": "checkbox",
-            "default": False,
         },
     ],
 }
@@ -240,10 +285,9 @@ SCORING_THRESHOLDS: dict[str, dict] = {
         "target_days": 30,
     },
     "misc": {
-        "pet_food_points": 25,
-        "vehicle_fuel_points": 25,
-        "cash_points": 25,
-        "documents_points": 25,
+        "pet_food_points": 34,
+        "vehicle_fuel_points": 33,
+        "cash_points": 33,
         "pet_food_target_days": 7,
         "vehicle_fuel_min_pct": 50,
     },

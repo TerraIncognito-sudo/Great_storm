@@ -156,6 +156,8 @@ def _score_first_aid(answers: dict[str, Any]) -> tuple[float, str | None]:
             parts.append("get a first aid kit")
         if not cpr:
             parts.append("get CPR training")
+        if kit and score < 100 and len(parts) == 0:
+            parts.append(f"restock your kit (last done over {t['restock_max_years']} years ago or unknown)")
         gap = "To improve: " + " and ".join(parts) if parts else None
     return score, gap
 
@@ -199,12 +201,6 @@ def _score_misc(answers: dict[str, Any], household: HouseholdSchema) -> tuple[fl
         score += t["cash_points"]
     else:
         gaps.append("keep cash on hand")
-
-    docs = _parse_bool(answers.get("misc_documents_backed_up", False))
-    if docs:
-        score += t["documents_points"]
-    else:
-        gaps.append("back up critical documents")
 
     gap = ("To improve: " + ", ".join(gaps)) if gaps else None
     return score, gap

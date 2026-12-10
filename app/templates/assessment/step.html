@@ -1,103 +1,109 @@
 {% extends "base.html" %}
-{% set category_labels = {
-  'water': 'Water Supply',
-  'food': 'Food Supply',
-  'power': 'Power Backup',
-  'heat': 'Heat & Warmth',
-  'communication': 'Communication',
-  'first_aid': 'First Aid',
-  'medications': 'Medications & Medical Devices',
-  'misc': 'Pet, Vehicle & Financial Readiness'
-} %}
-{% set category_icons = {
-  'water': '💧',
-  'food': '🥫',
-  'power': '⚡',
-  'heat': '🔥',
-  'communication': '📻',
-  'first_aid': '🩺',
-  'medications': '💊',
-  'misc': '🚗'
-} %}
-{% block title %}Step {{ step_number }} — {{ category_labels.get(category, category) }}{% endblock %}
+{% block title %}Step {{ step_number }} — {{ CATEGORY_LABELS[category] }}{% endblock %}
 {% block content %}
+<div id="wizard">
+  <div class="eyebrow">READINESS ASSESSMENT · STEP {{ step_number }} OF {{ total_steps }}</div>
 
-<div id="wizard-container">
+  <nav class="stepper" aria-label="Assessment progress">
+    {% for cat in CATEGORIES %}
+      {% set n = loop.index %}
+      {% if n == step_number %}
+        <span class="current" aria-current="step">{{ CATEGORY_SHORT[cat] }}</span>
+      {% elif n in answered_steps or n < step_number %}
+        <a class="done" href="/assessment/step/{{ n }}">{{ CATEGORY_SHORT[cat] }}</a>
+      {% else %}
+        <span>{{ CATEGORY_SHORT[cat] }}</span>
+      {% endif %}
+    {% endfor %}
+  </nav>
 
-  <!-- Progress -->
-  <div class="gf-progress">
-    <div class="gf-progress-info">
-      <span>Step {{ step_number }} of {{ total_steps }} — <strong style="color:var(--white)">{{ category_labels.get(category, category) }}</strong></span>
-      <span>{{ ((step_number / total_steps) * 100) | int }}%</span>
-    </div>
-    <div class="gf-progress-track">
-      <div class="gf-progress-fill" style="width:{{ ((step_number / total_steps) * 100) | int }}%"></div>
-    </div>
-  </div>
-
-  <div class="card frost" style="max-width:640px;">
-    <div style="font-size:28px;margin-bottom:4px;">{{ category_icons.get(category, '◈') }}</div>
-    <div class="eyebrow">{{ category_labels.get(category, category) }}</div>
-
-    <form
-      hx-post="/assessment/step/{{ step_number }}"
-      hx-target="#wizard-container"
-      hx-swap="outerHTML"
-      hx-headers='{"HX-Request": "true"}'
-      class="gf-form mt-16"
-    >
-      {% for q in questions %}
-      <div class="gf-field">
-        <label class="gf-label" for="{{ q.key }}">
-          {{ q.label }}
-          {% if q.get('unit') %}<span class="text-xs text-muted">({{ q.unit }})</span>{% endif %}
-        </label>
-
-        {% set raw_val = existing_answers.get(q.key, '') %}
-
-        {% if q.input_type == 'checkbox' %}
-          {% set checked = (raw_val == 'true' or raw_val == True) %}
-          <label class="gf-check">
-            <input type="checkbox" id="{{ q.key }}" name="{{ q.key }}"
-                   {% if checked %}checked{% endif %} />
-            <span class="gf-check-label">Yes</span>
-          </label>
-
-        {% elif q.input_type == 'number' %}
-          {% set num_val = raw_val | float if raw_val else q.get('default', 0) %}
-          <input class="gf-input {% if errors.get(q.key) %}error{% endif %}"
-                 type="number" id="{{ q.key }}" name="{{ q.key }}"
-                 value="{{ num_val | int if num_val == num_val | int else num_val }}"
-                 min="{{ q.get('min', 0) }}" max="{{ q.get('max', '') }}" />
-          {% if errors.get(q.key) %}<span class="gf-error">{{ errors[q.key] }}</span>{% endif %}
-
-        {% elif q.input_type == 'select' %}
-          <select class="gf-select" id="{{ q.key }}" name="{{ q.key }}">
-            {% for opt in q.get('options', []) %}
-              <option value="{{ opt }}" {% if raw_val == opt %}selected{% endif %}>
-                {{ opt.replace('_', ' ').title() }}
-              </option>
-            {% endfor %}
-          </select>
-
-        {% elif q.input_type == 'date' %}
-          <input class="gf-input" type="date" id="{{ q.key }}" name="{{ q.key }}"
-                 value="{{ raw_val if raw_val else '' }}" />
-        {% endif %}
+  <div class="wizard">
+    <article class="card frost">
+      <div class="cat-title">
+        <div class="cat-icon" aria-hidden="true">{{ CATEGORY_ICONS[category] }}</div>
+        <div>
+          <div class="eyebrow">{{ CATEGORY_SHORT[category] }}</div>
+          <h2>{{ CATEGORY_LABELS[category] }}</h2>
+        </div>
       </div>
-      {% endfor %}
 
-      <div class="flex-gap mt-8">
-        <button type="submit" class="btn">
-          {% if step_number == total_steps %}Finish & See Results ✓{% else %}Next →{% endif %}
-        </button>
-        {% if step_number > 1 %}
-          <a href="/assessment/step/{{ step_number - 1 }}" class="btn outline">← Back</a>
-        {% endif %}
-        <a href="/dashboard/" class="btn outline sm" style="margin-left:auto;">Save & Exit</a>
-      </div>
-    </form>
+      {% if prefilled %}
+      <div class="notice" style="margin-top:18px">Pre-filled from your last assessment — update anything that has changed.</div>
+      {% endif %}
+      {% if errors %}
+      <div class="notice error" style="margin-top:18px" role="alert">Please fix the highlighted {{ 'answer' if errors|length == 1 else 'answers' }} below.</div>
+      {% endif %}
+
+      <form method="POST" action="/assessment/step/{{ step_number }}" hx-boost="true" novalidate style="margin-top:18px">
+        {% for q in questions %}
+          {% if q.input_type == 'checkbox' %}
+            {% set val = values.get(q.key, False) %}
+            <label class="check" {% if q.show_if %}data-show-if="{{ q.show_if }}"{% endif %}>
+              <input type="checkbox" id="{{ q.key }}" name="{{ q.key }}" value="on" {% if val is sameas true or val in ('on', 'true', 'True') %}checked{% endif %} />
+              {{ q.label }}
+            </label>
+          {% else %}
+            {% set val = values.get(q.key, q.get('default', '')) %}
+            <div class="field" style="margin-top:14px" {% if q.show_if %}data-show-if="{{ q.show_if }}"{% endif %}>
+              <label for="{{ q.key }}">{{ q.label }}</label>
+              {% if q.input_type == 'number' %}
+                <div class="input-unit">
+                  <input class="{% if errors.get(q.key) %}error{% endif %}" type="number" id="{{ q.key }}" name="{{ q.key }}"
+                         value="{{ val | num if val is not none and val != '' else '' }}" min="{{ q.get('min', 0) }}" max="{{ q.get('max', '') }}" step="any" inputmode="decimal" />
+                  {% if q.unit %}<span>{{ q.unit }}</span>{% endif %}
+                </div>
+              {% elif q.input_type == 'select' %}
+                <select id="{{ q.key }}" name="{{ q.key }}">
+                  {% for opt in q.options %}
+                    <option value="{{ opt }}" {% if val == opt %}selected{% endif %}>{{ OPTION_LABELS.get(opt, opt.replace('_', ' ') | title) }}</option>
+                  {% endfor %}
+                </select>
+              {% elif q.input_type == 'date' %}
+                <input class="{% if errors.get(q.key) %}error{% endif %}" type="date" id="{{ q.key }}" name="{{ q.key }}" value="{{ val or '' }}" />
+                <span class="hint">Leave blank if you don't know.</span>
+              {% endif %}
+              {% if errors.get(q.key) %}<span class="field-error">{{ errors[q.key] }}</span>{% endif %}
+            </div>
+          {% endif %}
+        {% endfor %}
+
+        <div class="wizard-actions">
+          {% if step_number > 1 %}
+            <a href="/assessment/step/{{ step_number - 1 }}" class="btn outline">← Back</a>
+          {% endif %}
+          <span class="spacer"></span>
+          <a href="/dashboard/" class="link" style="font-weight:600">Save &amp; exit</a>
+          <button type="submit" class="btn">
+            {% if step_number == total_steps %}See my results →{% else %}Next: {{ CATEGORY_SHORT[CATEGORIES[step_number]] }} →{% endif %}
+          </button>
+        </div>
+      </form>
+    </article>
+
+    <aside class="card sticky">
+      <div class="symbol">{{ CATEGORY_ICONS[category] }}</div>
+      <div class="eyebrow" style="margin-top:12px">WHY THIS MATTERS</div>
+      <p style="color:var(--soft)">{{ CATEGORY_TIPS[category] }}</p>
+      <div class="meter"><div style="width:{{ (((step_number - 1) / total_steps) * 100) | int }}%"></div></div>
+      <small>{{ answered_steps | length }} of {{ total_steps }} steps saved · answers save each time you press Next.</small>
+    </aside>
   </div>
-
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Show follow-up questions only when their parent checkbox is ticked.
+function gfToggleDependents() {
+  document.querySelectorAll('[data-show-if]').forEach(el => {
+    const parent = document.getElementById(el.dataset.showIf);
+    if (parent) el.hidden = !parent.checked;
+  });
+}
+if (!window.gfWizardBound) {
+  window.gfWizardBound = true;
+  document.addEventListener('change', e => { if (e.target.type === 'checkbox') gfToggleDependents(); });
+}
+gfToggleDependents();
+</script>
 {% endblock %}

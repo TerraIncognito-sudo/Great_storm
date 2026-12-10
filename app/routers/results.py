@@ -1,13 +1,13 @@
 import json
 import logging
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db, AsyncSessionLocal
+from app.assessment_config.questions import CATEGORIES
+from app.database import AsyncSessionLocal, get_db
 from app.models.assessment import Assessment
 from app.models.household import Household
 from app.models.recommendation import Recommendation
@@ -15,14 +15,21 @@ from app.models.score import CategoryScore
 from app.schemas.assessment import CategoryScoreResult
 from app.schemas.households import HouseholdSchema
 from app.schemas.recommendations import RecommendationItem, RetailerLink
-from app.services.recommendations import filter_by_budget, generate_recommendations
+from app.services.recommendations import (
+    RecommendationGenerationError,
+    fallback_recommendations,
+    filter_by_budget,
+    generate_recommendations,
+)
+from app.templating import templates
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/results", tags=["results"])
-templates = Jinja2Templates(directory="app/templates")
 
-# Track in-progress generation per assessment_id
+# In-memory generation state per assessment_id: "pending" | "ready" | "error".
+# Lost on restart, which is fine: with no cached rows, generation is simply re-triggered.
 _generation_status: dict[int, str] = {}
+_generation_errors: dict[int, str] = {}
 
 
 def _db_recs_to_items(recs: list[Recommendation]) -> list[RecommendationItem]:
@@ -31,10 +38,9 @@ def _db_recs_to_items(recs: list[Recommendation]) -> list[RecommendationItem]:
         links = []
         if r.retailer_links:
             try:
-                raw_links = json.loads(r.retailer_links)
-                links = [RetailerLink(**lnk) for lnk in raw_links]
-            except (json.JSONDecodeError, TypeError):
-                pass
+                links = [RetailerLink(**lnk) for lnk in json.loads(r.retailer_links)]
+            except (json.JSONDecodeError, TypeError, ValueError):
+                links = []
         items.append(
             RecommendationItem(
                 category=r.category,
@@ -44,6 +50,9 @@ def _db_recs_to_items(recs: list[Recommendation]) -> list[RecommendationItem]:
                 estimated_price_high=r.estimated_price_high,
                 impact_score_delta=r.impact_score_delta,
                 priority=r.priority,
+                rank=r.rank_in_category or 1,
+                option_label=r.option_label,
+                why_choose=r.why_choose,
                 retailer_links=links,
             )
         )
@@ -57,14 +66,145 @@ async def _run_generation(
 ) -> None:
     """Background task wrapper for generate_recommendations."""
     _generation_status[assessment_id] = "pending"
+    _generation_errors.pop(assessment_id, None)
     try:
         async with AsyncSessionLocal() as db:
             await generate_recommendations(assessment_id, household, category_scores, db)
             await db.commit()
         _generation_status[assessment_id] = "ready"
-    except Exception as exc:
-        logger.error("Background recommendation generation failed: %s", exc)
+    except RecommendationGenerationError as exc:
+        logger.warning("Recommendation generation failed for %d: %s", assessment_id, exc)
+        _generation_errors[assessment_id] = str(exc)
         _generation_status[assessment_id] = "error"
+    except Exception as exc:  # background task: never let it die silently
+        logger.exception("Unexpected error generating recommendations for %d", assessment_id)
+        _generation_errors[assessment_id] = str(exc)
+        _generation_status[assessment_id] = "error"
+
+
+async def _load_assessment(request: Request, assessment_id: int, db: AsyncSession):
+    household_id = request.session.get("household_id")
+    if not household_id:
+        return None, None
+    assessment = (
+        await db.execute(
+            select(Assessment).where(
+                Assessment.id == assessment_id, Assessment.household_id == household_id
+            )
+        )
+    ).scalar_one_or_none()
+    if assessment is None or assessment.status != "complete":
+        return None, None
+    household = await db.get(Household, household_id)
+    return assessment, household
+
+
+async def _scores(assessment_id: int, db: AsyncSession) -> list[CategoryScore]:
+    result = await db.execute(
+        select(CategoryScore).where(CategoryScore.assessment_id == assessment_id)
+    )
+    order = {c: i for i, c in enumerate(CATEGORIES)}
+    return sorted(result.scalars().all(), key=lambda s: order.get(s.category, 99))
+
+
+def _score_results(scores: list[CategoryScore]) -> list[CategoryScoreResult]:
+    return [
+        CategoryScoreResult(
+            category=s.category,
+            score=s.score,
+            severity=s.severity,  # type: ignore[arg-type]
+            gap_summary=s.gap_summary,
+        )
+        for s in scores
+    ]
+
+
+async def _recs(assessment_id: int, db: AsyncSession) -> list[Recommendation]:
+    result = await db.execute(
+        select(Recommendation).where(Recommendation.assessment_id == assessment_id)
+    )
+    return list(result.scalars().all())
+
+
+def _ensure_generation(
+    assessment_id: int,
+    household: Household,
+    scores: list[CategoryScore],
+    has_recs: bool,
+    background_tasks: BackgroundTasks,
+) -> None:
+    if has_recs or assessment_id in _generation_status:
+        return
+    if not any(s.severity in ("critical", "warning") for s in scores):
+        _generation_status[assessment_id] = "ready"
+        return
+    _generation_status[assessment_id] = "pending"
+    background_tasks.add_task(
+        _run_generation,
+        assessment_id,
+        HouseholdSchema.model_validate(household),
+        _score_results(scores),
+    )
+
+
+def _parse_budget(raw: object) -> float | None:
+    text = str(raw or "").replace("$", "").replace(",", "").strip()
+    if not text:
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    return max(0.0, value)
+
+
+async def _rec_context(assessment_id: int, db: AsyncSession, budget: float | None) -> dict:
+    scores = await _scores(assessment_id, db)
+    recs = await _recs(assessment_id, db)
+    has_gaps = any(s.severity in ("critical", "warning") for s in scores)
+    status = _generation_status.get(assessment_id) or (
+        "ready" if recs or not has_gaps else "pending"
+    )
+
+    items: list[RecommendationItem] = []
+    if recs:
+        mode = "ai"
+        items = _db_recs_to_items(recs)
+    elif not has_gaps:
+        mode = "no_gaps"
+    elif status == "pending":
+        mode = "pending"
+    else:
+        # LLM failed or returned nothing: show baseline advice so the page is still useful.
+        mode = "fallback"
+        items = fallback_recommendations(_score_results(scores))
+
+    items = filter_by_budget(items, budget if budget is not None else float("inf"))
+
+    # One section per gap category, most urgent first, options ranked within it.
+    score_by_cat = {s.category: s for s in scores}
+    groups: list[dict] = []
+    for item in items:
+        if not groups or groups[-1]["category"] != item.category:
+            groups.append(
+                {"category": item.category, "score": score_by_cat.get(item.category), "options": []}
+            )
+        groups[-1]["options"].append(item)
+
+    plan = [i for i in items if i.in_plan]
+    return {
+        "assessment_id": assessment_id,
+        "mode": mode,
+        "recommendations": items,
+        "groups": groups,
+        "budget": budget,
+        "llm_warning": mode == "fallback",
+        "llm_error": _generation_errors.get(assessment_id),
+        "tavily_notice": mode == "ai" and bool(items) and not any(i.retailer_links for i in items),
+        "plan_count": len(plan),
+        "plan_cost": sum(i.estimated_price_low for i in plan),
+        "plan_gain": sum(i.impact_score_delta for i in plan),
+    }
 
 
 @router.get("/{assessment_id}", response_class=HTMLResponse)
@@ -74,47 +214,15 @@ async def results_page(
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
-    household_id = request.session.get("household_id")
-    if not household_id:
+    if not request.session.get("household_id"):
         return RedirectResponse("/households/", status_code=303)
-
-    a_result = await db.execute(
-        select(Assessment).where(
-            Assessment.id == assessment_id,
-            Assessment.household_id == household_id,
-        )
-    )
-    assessment = a_result.scalar_one_or_none()
-    if assessment is None or assessment.status != "complete":
+    assessment, household = await _load_assessment(request, assessment_id, db)
+    if assessment is None:
         return RedirectResponse("/dashboard/", status_code=303)
 
-    h_result = await db.execute(select(Household).where(Household.id == household_id))
-    household = h_result.scalar_one_or_none()
-
-    s_result = await db.execute(
-        select(CategoryScore).where(CategoryScore.assessment_id == assessment_id)
-    )
-    scores = s_result.scalars().all()
-
-    # Check if recommendations already exist
-    r_result = await db.execute(
-        select(Recommendation).where(Recommendation.assessment_id == assessment_id).limit(1)
-    )
-    has_recs = r_result.scalar_one_or_none() is not None
-
-    if not has_recs and assessment_id not in _generation_status:
-        household_schema = HouseholdSchema.model_validate(household)
-        category_scores = [
-            CategoryScoreResult(
-                category=s.category,
-                score=s.score,
-                severity=s.severity,  # type: ignore[arg-type]
-                gap_summary=s.gap_summary,
-            )
-            for s in scores
-        ]
-        background_tasks.add_task(_run_generation, assessment_id, household_schema, category_scores)
-        _generation_status[assessment_id] = "pending"
+    scores = await _scores(assessment_id, db)
+    has_recs = bool(await _recs(assessment_id, db))
+    _ensure_generation(assessment_id, household, scores, has_recs, background_tasks)
 
     return templates.TemplateResponse(
         request,
@@ -123,8 +231,8 @@ async def results_page(
             "assessment": assessment,
             "household": household,
             "scores": scores,
-            "has_recs": has_recs,
-            "rec_status": _generation_status.get(assessment_id, "ready" if has_recs else "pending"),
+            "gap_count": sum(1 for s in scores if s.severity != "good"),
+            **await _rec_context(assessment_id, db, None),
         },
     )
 
@@ -133,29 +241,22 @@ async def results_page(
 async def get_recommendations(
     assessment_id: int,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
-    household_id = request.session.get("household_id")
-    if not household_id:
+    if not request.session.get("household_id"):
         return RedirectResponse("/households/", status_code=303)
+    assessment, household = await _load_assessment(request, assessment_id, db)
+    if assessment is not None:
+        scores = await _scores(assessment_id, db)
+        has_recs = bool(await _recs(assessment_id, db))
+        _ensure_generation(assessment_id, household, scores, has_recs, background_tasks)
 
-    r_result = await db.execute(
-        select(Recommendation).where(Recommendation.assessment_id == assessment_id)
-    )
-    recs = r_result.scalars().all()
-    items = _db_recs_to_items(recs)
-
-    llm_warning = _generation_status.get(assessment_id) == "error"
-
+    budget = _parse_budget(request.query_params.get("budget"))
     return templates.TemplateResponse(
         request,
         "results/recommendations.html",
-        {
-            "recommendations": items,
-            "budget": None,
-            "llm_warning": llm_warning,
-            "tavily_notice": False,
-        },
+        await _rec_context(assessment_id, db, budget),
     )
 
 
@@ -164,28 +265,46 @@ async def filter_recommendations(
     assessment_id: int,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    budget: float = Form(...),
 ):
-    household_id = request.session.get("household_id")
-    if not household_id:
+    if not request.session.get("household_id"):
         return RedirectResponse("/households/", status_code=303)
-
-    r_result = await db.execute(
-        select(Recommendation).where(Recommendation.assessment_id == assessment_id)
-    )
-    recs = r_result.scalars().all()
-    items = _db_recs_to_items(recs)
-    filtered = filter_by_budget(items, budget)
-
+    form = await request.form()
+    budget = _parse_budget(form.get("budget"))
     return templates.TemplateResponse(
         request,
         "results/recommendations.html",
-        {
-            "recommendations": filtered,
-            "budget": budget,
-            "llm_warning": False,
-            "tavily_notice": False,
-        },
+        await _rec_context(assessment_id, db, budget),
+    )
+
+
+@router.post("/{assessment_id}/recommendations/regenerate", response_class=HTMLResponse)
+async def regenerate_recommendations(
+    assessment_id: int,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
+    """Throw away cached recommendations and ask the LLM again."""
+    if not request.session.get("household_id"):
+        return RedirectResponse("/households/", status_code=303)
+    assessment, household = await _load_assessment(request, assessment_id, db)
+    if assessment is None:
+        return RedirectResponse("/dashboard/", status_code=303)
+    if _generation_status.get(assessment_id) != "pending":
+        await db.execute(
+            delete(Recommendation).where(Recommendation.assessment_id == assessment_id)
+        )
+        await db.commit()  # release SQLite's write lock before the background task writes
+        _generation_status.pop(assessment_id, None)
+        _generation_errors.pop(assessment_id, None)
+        _ensure_generation(
+            assessment_id, household, await _scores(assessment_id, db), False, background_tasks
+        )
+    form = await request.form()
+    return templates.TemplateResponse(
+        request,
+        "results/recommendations.html",
+        await _rec_context(assessment_id, db, _parse_budget(form.get("budget"))),
     )
 
 
@@ -193,9 +312,5 @@ async def filter_recommendations(
 async def recommendation_status(assessment_id: int, db: AsyncSession = Depends(get_db)):
     status = _generation_status.get(assessment_id)
     if status is None:
-        # Check DB
-        r_result = await db.execute(
-            select(Recommendation).where(Recommendation.assessment_id == assessment_id).limit(1)
-        )
-        status = "ready" if r_result.scalar_one_or_none() else "pending"
+        status = "ready" if await _recs(assessment_id, db) else "pending"
     return JSONResponse({"status": status})

@@ -1,30 +1,77 @@
-{% if llm_warning %}
-<div class="gf-alert error">
-  ⚠ Could not reach the AI recommendation service. Check your OpenRouter API key and try again.
-</div>
-{% endif %}
+{# Swappable partial. Root element is always #recommendations so polling, budget and retry can outerHTML-swap it. #}
+<div id="recommendations"
+  {% if mode == 'pending' %}
+     hx-get="/results/{{ assessment_id }}/recommendations"
+     hx-trigger="load delay:2s"
+     hx-swap="outerHTML"
+     hx-include="#budget-input"
+  {% endif %}>
 
-{% if tavily_notice %}
-<div class="gf-alert info">
-  ℹ Retailer links are temporarily unavailable. Recommendations shown without store links.
-</div>
-{% endif %}
+  {% if mode == 'pending' %}
+    <div class="card loading" style="margin-top:16px">
+      <div class="spinner" aria-hidden="true"></div>
+      <div>
+        <h3 style="margin:0">Building your personalised shopping list…</h3>
+        <p style="margin:2px 0 0">Our AI is matching products to your gaps and searching local retailers. This usually takes 15–40 seconds.</p>
+      </div>
+    </div>
+    <div class="rec-grid" aria-hidden="true">
+      <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+    </div>
 
-{% if not recommendations %}
-<div class="card" style="text-align:center;padding:48px 24px;">
-  <div style="font-size:40px;margin-bottom:12px;">🌟</div>
-  <div style="font-size:18px;font-weight:700;color:var(--white);margin-bottom:6px;">No gaps found</div>
-  <div class="text-muted text-sm">All categories are in good shape. Keep it up.</div>
+  {% elif mode == 'no_gaps' %}
+    <div class="card empty" style="margin-top:16px">
+      <div class="symbol">❄</div>
+      <h3>No gaps found</h3>
+      <p>Every category scored 70% or higher. Keep supplies rotated and re-check before winter.</p>
+    </div>
+
+  {% else %}
+    {% if llm_warning %}
+    <div class="notice warning" style="margin-top:16px">
+      <span><b>AI recommendations are unavailable right now</b>, so we're showing our standard checklist for your gaps.{% if llm_error %} <small>({{ llm_error[:140] }})</small>{% endif %}</span>
+      <button class="btn outline sm" hx-post="/results/{{ assessment_id }}/recommendations/regenerate"
+              hx-target="#recommendations" hx-swap="outerHTML" hx-include="#budget-input">Try again</button>
+    </div>
+    {% endif %}
+    {% if tavily_notice %}
+    <div class="notice" style="margin-top:16px">Retailer links are temporarily unavailable — recommendations are shown without store links.</div>
+    {% endif %}
+
+    <div class="budget-summary">
+      <div><strong>{{ groups | length }}</strong>gaps to close</div>
+      {% if budget is not none %}
+        <div><strong>{{ plan_count }} of {{ groups | length }}</strong>covered by a ${{ budget | int }} budget</div>
+      {% endif %}
+      <div><strong>${{ plan_cost | int }}</strong>for {% if budget is not none %}that plan{% else %}the top pick in each gap{% endif %}</div>
+    </div>
+
+    {% for group in groups %}
+    {% set s = group.score %}
+    <section class="rec-group">
+      <header class="rec-group-head">
+        <div class="cat-icon" aria-hidden="true">{{ CATEGORY_ICONS.get(group.category, '◈') }}</div>
+        <div>
+          <div class="eyebrow">GAP {{ loop.index }} · {{ group.options | length }} OPTIONS, BEST FIRST</div>
+          <h3>{{ CATEGORY_LABELS.get(group.category, group.category) }}</h3>
+          {% if s and s.gap_summary %}<div class="cat-gap">{{ s.gap_summary }}</div>{% endif %}
+        </div>
+        {% if s %}<div class="cat-score {{ s.severity }}">{{ s.score | int }}%</div>{% endif %}
+      </header>
+      <div class="rec-grid">
+        {% set option_count = group.options | length %}
+        {% for rec in group.options %}
+          {% include "partials/recommendation_card.html" %}
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+
+    {% if mode == 'ai' %}
+    <p style="margin-top:16px"><small>Prices are AI estimates in USD — check retailer pages before buying.</small>
+      <button class="link" style="font-size:13px" hx-post="/results/{{ assessment_id }}/recommendations/regenerate"
+              hx-target="#recommendations" hx-swap="outerHTML" hx-include="#budget-input"
+              hx-confirm="Generate a fresh set of recommendations?">Regenerate</button></p>
+    {% endif %}
+  {% endif %}
 </div>
-{% else %}
-<div style="display:flex;flex-direction:column;gap:10px;">
-  {% for rec in recommendations %}
-    {% include "partials/recommendation_card.html" %}
-  {% endfor %}
-</div>
-{% if budget is not none %}
-<div class="text-xs text-muted mt-16">
-  Showing recommendations within a ${{ budget | int }} budget. Dimmed items exceed the remaining budget.
-</div>
-{% endif %}
-{% endif %}

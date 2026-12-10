@@ -1,6 +1,7 @@
 """Shared pytest fixtures for all test layers."""
 import asyncio
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 
 import pytest
 import pytest_asyncio
@@ -39,6 +40,17 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     async def override_get_db():
         yield db_session
 
+    @asynccontextmanager
+    async def test_session_factory():
+        # Background recommendation generation must use the test DB, never ./data/great_storm.db
+        yield db_session
+
+    from app.routers import results as results_router
+
+    results_router._generation_status.clear()
+    results_router._generation_errors.clear()
+    original_factory = results_router.AsyncSessionLocal
+    results_router.AsyncSessionLocal = test_session_factory
     app.dependency_overrides[get_db] = override_get_db
     async with AsyncClient(
         transport=ASGITransport(app=app),
@@ -47,6 +59,7 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     ) as ac:
         yield ac
     app.dependency_overrides.clear()
+    results_router.AsyncSessionLocal = original_factory
 
 
 @pytest.fixture
@@ -74,3 +87,12 @@ def sample_household_schema():
         created_at=datetime(2024, 1, 1),
         updated_at=datetime(2024, 1, 1),
     )
+
+
+@pytest.fixture(autouse=True)
+def _no_live_api_keys(monkeypatch):
+    """Tests must never call OpenRouter or Tavily with the developer's real .env keys."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "openrouter_api_key", "")
+    monkeypatch.setattr(settings, "tavily_api_key", "")

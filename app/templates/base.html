@@ -3,40 +3,47 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{% block title %}Gridfrost{% endblock %} — Ready when the grid isn't</title>
+  <title>{% block title %}Gridfrost{% endblock %} — Gridfrost</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>❄</text></svg>" />
   <link rel="stylesheet" href="/static/gridfrost.css" />
-  <script src="https://unpkg.com/htmx.org@2.0.0" defer></script>
+  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}' />
+  <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body>
-  <header class="gf-header">
-    <div class="gf-header-inner">
-      <a class="logo" href="/">❄ GRIDFROST</a>
-      <div class="gf-nav">
-        <div class="nav-links" style="display:flex;gap:20px;">
-          {% if request.session.get("household_id") %}
-            <a href="/dashboard/">Dashboard</a>
-            <a href="/assessment/resume">Assessment</a>
-          {% endif %}
-        </div>
-        {% if request.session.get("household_id") %}
-          <span class="active-household">
-            Active: <strong>{{ request.session.get("household_name", "Household") }}</strong>
-          </span>
-          <form method="POST" action="/households/logout" style="margin:0">
-            <button type="submit" class="btn outline sm">Switch</button>
-          </form>
-        {% endif %}
-      </div>
+  {% set active_id = request.session.get("household_id") %}
+  {% set path = request.url.path %}
+  <header class="site-header">
+    <a class="logo" href="/">❄ GRIDFROST</a>
+    {% if active_id %}
+    <nav class="site-nav" aria-label="Main">
+      <a href="/dashboard/" {% if path.startswith('/dashboard') %}aria-current="page"{% endif %}>My readiness</a>
+      <a href="/assessment/resume" {% if path.startswith('/assessment') %}aria-current="page"{% endif %}>Assessment</a>
+      <a href="/dashboard/#tools">Planning tools</a>
+      <a href="/dashboard/#guide">Outage guide</a>
+    </nav>
+    <div class="header-actions">
+      <div class="household-chip">Household<b>{{ request.session.get("household_name", "Household") }}</b></div>
+      <form method="POST" action="/households/logout">
+        <button type="submit" class="btn outline sm">Switch household</button>
+      </form>
     </div>
+    {% else %}
+    <nav class="site-nav" aria-label="Main">
+      <a href="/households/#households">Households</a>
+      <a href="/households/#threat">Why ice storms matter</a>
+    </nav>
+    <a class="btn outline" href="/households/new">Build my plan</a>
+    {% endif %}
   </header>
 
-  <main class="gf-main">
+  <main>
     {% block content %}{% endblock %}
   </main>
 
-  <footer class="gf-footer">
-    GRIDFROST / Ice Storm Preparedness &nbsp;·&nbsp; Made with IBM Bob
+  <footer class="site-footer">
+    GRIDFROST / Preparedness prototype · No live weather or outage data · Not an emergency service. · AI-generated illustrative storm imagery.
   </footer>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

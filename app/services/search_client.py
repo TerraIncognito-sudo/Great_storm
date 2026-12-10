@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from tavily import TavilyClient
@@ -24,7 +25,7 @@ async def search_retailer_links(
     Returns empty list on any exception.
     """
     try:
-        results = client.search(query, max_results=max_results)
+        results = await asyncio.to_thread(client.search, query, max_results=max_results)
         links = []
         for r in results.get("results", []):
             if r.get("url"):

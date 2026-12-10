@@ -1,69 +1,79 @@
 {% extends "base.html" %}
 {% block title %}Readiness Results{% endblock %}
 {% block content %}
+{% set overall = assessment.overall_score %}
+{% set sev = overall | severity %}
 
-<section class="section">
-  <div class="eyebrow">READINESS ASSESSMENT</div>
-  <div class="flex-between mb-24" style="flex-wrap:wrap;gap:16px;">
-    <div>
-      <h2 style="margin-bottom:4px;">{{ household.display_name }}</h2>
-      <div class="text-muted text-sm">📍 {{ household.city_region }}</div>
-    </div>
-    <div style="text-align:right;">
-      {% set sev = 'good' if assessment.overall_score >= 70 else 'warning' if assessment.overall_score >= 40 else 'critical' %}
-      <div class="score-big {{ sev }}">{{ assessment.overall_score | int }}%</div>
-      <div class="text-muted text-xs mt-4">
-        {% if assessment.overall_score >= 70 %}Well prepared{% elif assessment.overall_score >= 40 %}Some gaps{% else %}Critical gaps{% endif %}
+<section class="section" style="padding-top:10px">
+  <div class="eyebrow">READINESS REPORT · {{ assessment.completed_at.strftime('%b %-d, %Y') if assessment.completed_at else '' }}</div>
+  <div class="section-head">
+    <h2>{{ household.display_name }}: <span>{{ SEVERITY_TEXT[sev] | lower }}</span></h2>
+    <span class="muted">📍 {{ household.city_region }} · {{ household | members }}</span>
+  </div>
+
+  <div class="dashboard">
+    <article class="card frost">
+      <div class="eyebrow">OVERALL READINESS</div>
+      <div class="score">{{ overall | int }}%</div>
+      <div class="meter"><div class="{{ sev }}" style="width:{{ overall | int }}%"></div></div>
+      <p><span class="chip {{ sev }}">{{ SEVERITY_TEXT[sev] }}</span>&nbsp;
+        {% if gap_count %}{{ gap_count }} of {{ scores | length }} categories need attention.{% else %}No gaps found — nice work.{% endif %}</p>
+      <small>Weighted average — water, heat and medications count double. This measures preparedness, not actual safety.</small>
+      <div class="actions">
+        {% if gap_count %}<a href="#plan" class="btn">See what to buy ↓</a>{% endif %}
+        <form method="POST" action="/assessment/start" class="inline-form">
+          <button type="submit" class="btn outline">Re-take assessment</button>
+        </form>
       </div>
-    </div>
-  </div>
-
-  <!-- Overall meter -->
-  <div class="meter mb-24">
-    <div class="meter-fill {{ sev }}" style="width:{{ assessment.overall_score | int }}%"></div>
-  </div>
-
-  <!-- Category grid -->
-  <h3 class="text-muted text-sm" style="letter-spacing:2px;text-transform:uppercase;margin-bottom:14px;">Category Scores</h3>
-  <div class="grid-auto mb-32" style="margin-bottom:36px;">
-    {% for score in scores %}
-      {% include "partials/score_card.html" %}
-    {% endfor %}
-  </div>
-
-  <!-- Recommendations -->
-  <div class="flex-between mb-16" style="flex-wrap:wrap;gap:12px;">
-    <div>
-      <div class="eyebrow">GAP RECOMMENDATIONS</div>
-      <h3 style="margin:4px 0 0;">What to buy &amp; where</h3>
-    </div>
-    <div class="budget-row" style="margin:0;">
-      <label for="budget-input">Budget ($)</label>
-      <input type="number" id="budget-input" name="budget"
-             min="0" placeholder="No limit"
-             hx-post="/results/{{ assessment.id }}/recommendations/filter"
-             hx-trigger="change delay:500ms, keyup changed delay:800ms"
-             hx-target="#recommendations-container"
-             hx-include="[name='budget']" />
-    </div>
-  </div>
-
-  <div id="recommendations-container"
-       hx-get="/results/{{ assessment.id }}/recommendations"
-       hx-trigger="load"
-       hx-swap="innerHTML">
-    <div class="gf-spinner">
-      <div class="gf-spinner-ring"></div>
-      <p>Generating personalised recommendations…</p>
-    </div>
-  </div>
-
-  <div class="flex-gap mt-24">
-    <form method="POST" action="/assessment/start" style="margin:0;">
-      <button type="submit" class="btn outline">Re-take Assessment</button>
-    </form>
-    <a href="/dashboard/" class="btn">Dashboard</a>
+    </article>
+    <article class="card">
+      <h3>Readiness by category</h3>
+      <div class="cat-list">
+        {% for score in scores %}{% include "partials/category_row.html" %}{% endfor %}
+      </div>
+    </article>
   </div>
 </section>
 
+<section id="plan" class="section">
+  <div class="eyebrow">CLOSE THE GAPS</div>
+  <div class="section-head">
+    <h2>What to buy &amp; where</h2>
+  </div>
+
+  {% if gap_count %}
+  <div class="card budget-bar">
+    <form id="budget-form"
+          hx-post="/results/{{ assessment.id }}/recommendations/filter"
+          hx-target="#recommendations" hx-swap="outerHTML"
+          hx-trigger="input changed delay:400ms from:#budget-input, submit">
+      <div class="field" style="margin:0">
+        <label for="budget-input">Your budget</label>
+        <div class="budget-input"><span>$</span>
+          <input type="number" id="budget-input" name="budget" min="0" step="10" placeholder="No limit" inputmode="numeric" />
+        </div>
+      </div>
+      <div class="presets" role="group" aria-label="Budget presets">
+        {% for amount in [100, 250, 500, 1000] %}
+          <button type="button" data-budget="{{ amount }}">${{ amount }}</button>
+        {% endfor %}
+        <button type="button" data-budget="">No limit</button>
+      </div>
+    </form>
+    <small style="max-width:340px">Each gap has a few alternative options, ranked best first. Your plan takes the best option per gap that still fits the budget, most urgent gap first; anything that doesn't fit is dimmed.</small>
+  </div>
+  {% endif %}
+
+  {% include "results/recommendations.html" %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-budget]').forEach(btn => btn.addEventListener('click', () => {
+  const input = document.getElementById('budget-input');
+  input.value = btn.dataset.budget;
+  htmx.trigger('#budget-form', 'submit');
+}));
+</script>
 {% endblock %}

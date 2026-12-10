@@ -20,6 +20,9 @@ class Recommendation(Base):
     estimated_price_high: Mapped[float] = mapped_column(Float, nullable=False)
     impact_score_delta: Mapped[float] = mapped_column(Float, nullable=False)
     priority: Mapped[int] = mapped_column(Integer, nullable=False)
+    rank_in_category: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    option_label: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    why_choose: Mapped[str | None] = mapped_column(String(500), nullable=True)
     retailer_links: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=func.now()

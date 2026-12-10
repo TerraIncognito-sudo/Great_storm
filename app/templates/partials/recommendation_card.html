@@ -1,23 +1,25 @@
-<div class="rec-card {% if not rec.affordable %}over-budget{% endif %}">
-  <div class="rec-card-body">
-    <div class="rec-card-category">{{ rec.category }}</div>
-    <div class="rec-card-title">{{ rec.product_name }}</div>
-    <div class="rec-card-desc">{{ rec.description }}</div>
-    {% if rec.retailer_links %}
-    <div class="rec-card-links">
-      {% for link in rec.retailer_links %}
-        <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">
-          {{ link.title[:45] }}{% if link.title|length > 45 %}…{% endif %}
-        </a>
-      {% endfor %}
+{# expects: rec (RecommendationItem), option_count #}
+<article class="card rec-card {% if rec.in_plan %}in-plan{% endif %} {% if not rec.affordable %}over-budget{% endif %}">
+  <div class="rec-top">
+    <span class="rec-rank" title="Rank {{ rec.rank }} of {{ option_count }} options for this gap">#{{ rec.rank }}</span>
+    <span class="chip {% if rec.rank == 1 %}good{% else %}ice{% endif %}">{{ rec.option_label or ('Top pick' if rec.rank == 1 else 'Alternative') }}</span>
+    {% if rec.in_plan %}<span class="plan-tag">✓ In your plan</span>{% endif %}
+  </div>
+  <h3>{{ rec.product_name }}</h3>
+  {% if rec.why_choose %}<p class="why">{{ rec.why_choose }}</p>{% endif %}
+  <p>{{ rec.description }}</p>
+  {% if rec.retailer_links %}
+  <div class="links">
+    {% for link in rec.retailer_links %}
+      <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer" title="{{ link.title }}">↗ {{ link.title }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="rec-numbers">
+    <div>
+      <div class="price">${{ rec.estimated_price_low | int }}{% if rec.estimated_price_high > rec.estimated_price_low %}–{{ rec.estimated_price_high | int }}{% endif %}</div>
+      {% if not rec.affordable %}<div class="over-budget-label">Over budget</div>{% endif %}
     </div>
-    {% endif %}
-    {% if not rec.affordable %}
-      <div class="over-budget-label">over budget</div>
-    {% endif %}
+    <div class="delta">+{{ rec.impact_score_delta | int }} pts</div>
   </div>
-  <div class="rec-card-price">
-    <div class="rec-card-price-value">${{ rec.estimated_price_low | int }}–${{ rec.estimated_price_high | int }}</div>
-    <div class="rec-card-delta">+{{ rec.impact_score_delta | int }} pts</div>
-  </div>
-</div>
+</article>

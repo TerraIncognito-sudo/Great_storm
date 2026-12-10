@@ -45,7 +45,7 @@ POOR_ANSWERS = {
     5: {"comm_battery_radio": "", "comm_phone_power_bank": "", "comm_phone_days": "0"},
     6: {"first_aid_kit_present": "", "first_aid_cpr_trained": "", "first_aid_restock_date": ""},
     7: {"medications_required": "", "medications_days_supply": "0"},
-    8: {"misc_pet_food_days": "0", "misc_vehicle_fuel_pct": "5", "misc_cash_on_hand": "0", "misc_documents_backed_up": ""},
+    8: {"misc_pet_food_days": "0", "misc_vehicle_fuel_pct": "5", "misc_cash_on_hand": "0"},
 }
 
 GOOD_ANSWERS = {
@@ -56,7 +56,7 @@ GOOD_ANSWERS = {
     5: {"comm_battery_radio": "on", "comm_phone_power_bank": "on", "comm_phone_days": "7"},
     6: {"first_aid_kit_present": "on", "first_aid_cpr_trained": "on", "first_aid_restock_date": "2024-06-01"},
     7: {"medications_required": "", "medications_days_supply": "0"},
-    8: {"misc_pet_food_days": "0", "misc_vehicle_fuel_pct": "80", "misc_cash_on_hand": "500", "misc_documents_backed_up": "on"},
+    8: {"misc_pet_food_days": "0", "misc_vehicle_fuel_pct": "80", "misc_cash_on_hand": "500"},
 }
 
 

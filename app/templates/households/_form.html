@@ -1,0 +1,31 @@
+{# expects: values, errors, action, submit_label, cancel_href #}
+{% if errors.general %}<div class="notice error">⚠ {{ errors.general }}</div>{% endif %}
+<form method="POST" action="{{ action }}" novalidate>
+  <div class="field">
+    <label for="display_name">Household name</label>
+    <input class="{% if errors.display_name %}error{% endif %}" type="text" id="display_name" name="display_name"
+           value="{{ values.get('display_name', '') }}" placeholder="e.g. The Smiths" maxlength="100" required autofocus />
+    {% if errors.display_name %}<span class="field-error">{{ errors.display_name }}</span>{% endif %}
+  </div>
+  <div class="field">
+    <label for="city_region">City / region</label>
+    <input class="{% if errors.city_region %}error{% endif %}" type="text" id="city_region" name="city_region"
+           value="{{ values.get('city_region', '') }}" placeholder="e.g. Ottawa, Ontario, Canada" maxlength="200" required />
+    <span class="hint">Used to tailor advice and find nearby retailers.</span>
+    {% if errors.city_region %}<span class="field-error">{{ errors.city_region }}</span>{% endif %}
+  </div>
+  <div class="fields three">
+    {% for key, label, minimum in [('adults','Adults',1),('children','Children',0),('pets','Pets',0)] %}
+    <div class="field">
+      <label for="{{ key }}">{{ label }}</label>
+      <input class="{% if errors[key] %}error{% endif %}" type="number" id="{{ key }}" name="{{ key }}"
+             value="{{ values.get(key, minimum) }}" min="{{ minimum }}" max="50" step="1" inputmode="numeric" />
+      {% if errors[key] %}<span class="field-error">{{ errors[key] }}</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="actions" style="margin-top:12px">
+    <button type="submit" class="btn">{{ submit_label }}</button>
+    {% if cancel_href %}<a href="{{ cancel_href }}" class="btn outline">Cancel</a>{% endif %}
+  </div>
+</form>

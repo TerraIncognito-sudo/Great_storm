@@ -79,7 +79,7 @@ async def test_ac04_4_scores_persisted_on_wizard_completion(
         5: {"comm_battery_radio": "on", "comm_phone_power_bank": "on", "comm_phone_days": "3"},
         6: {"first_aid_kit_present": "on", "first_aid_cpr_trained": "on", "first_aid_restock_date": "2024-01-01"},
         7: {"medications_required": "", "medications_days_supply": "0"},
-        8: {"misc_pet_food_days": "0", "misc_vehicle_fuel_pct": "75", "misc_cash_on_hand": "200", "misc_documents_backed_up": "on"},
+        8: {"misc_pet_food_days": "0", "misc_vehicle_fuel_pct": "75", "misc_cash_on_hand": "200"},
     }
     for step in range(1, 9):
         await client.post(f"/assessment/step/{step}", data=step_answers[step])

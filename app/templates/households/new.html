@@ -1,59 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Create Household{% endblock %}
+{% block title %}Create household{% endblock %}
 {% block content %}
-
-<section class="section" style="max-width:520px;">
-  <div class="eyebrow">NEW HOUSEHOLD</div>
-  <h2>Create your household profile</h2>
-  <p class="text-muted mb-24">Your location and household size are used to personalise your readiness assessment.</p>
-
-  {% if errors.general %}
-  <div class="gf-alert error mb-16">⚠ {{ errors.general }}</div>
-  {% endif %}
-
-  <form method="POST" action="/households/" class="gf-form">
-    <div class="gf-field">
-      <label class="gf-label" for="display_name">Household name</label>
-      <input class="gf-input {% if errors.display_name %}error{% endif %}"
-             type="text" id="display_name" name="display_name"
-             value="{{ values.get('display_name', '') }}"
-             placeholder="e.g. The Smiths" />
-      {% if errors.display_name %}<span class="gf-error">{{ errors.display_name }}</span>{% endif %}
-    </div>
-
-    <div class="gf-field">
-      <label class="gf-label" for="city_region">City / Region</label>
-      <input class="gf-input {% if errors.city_region %}error{% endif %}"
-             type="text" id="city_region" name="city_region"
-             value="{{ values.get('city_region', '') }}"
-             placeholder="e.g. Ottawa, Ontario, Canada" />
-      {% if errors.city_region %}<span class="gf-error">{{ errors.city_region }}</span>{% endif %}
-    </div>
-
-    <div class="gf-grid-3">
-      <div class="gf-field">
-        <label class="gf-label" for="adults">Adults</label>
-        <input class="gf-input" type="number" id="adults" name="adults"
-               value="{{ values.get('adults', 1) }}" min="1" max="20" />
-        {% if errors.adults %}<span class="gf-error">{{ errors.adults }}</span>{% endif %}
-      </div>
-      <div class="gf-field">
-        <label class="gf-label" for="children">Children</label>
-        <input class="gf-input" type="number" id="children" name="children"
-               value="{{ values.get('children', 0) }}" min="0" max="20" />
-      </div>
-      <div class="gf-field">
-        <label class="gf-label" for="pets">Pets</label>
-        <input class="gf-input" type="number" id="pets" name="pets"
-               value="{{ values.get('pets', 0) }}" min="0" max="20" />
-      </div>
-    </div>
-
-    <div class="flex-gap mt-8">
-      <button type="submit" class="btn">Create Household</button>
-      <a href="/households/" class="btn outline">Cancel</a>
-    </div>
-  </form>
+<section class="hero compact frost">
+  <div class="hero-copy">
+    <div class="eyebrow">{% if first_household %}GET STARTED{% else %}NEW HOUSEHOLD{% endif %}</div>
+    <h1>{% if first_household %}Create your household<br><span>to get started.</span>{% else %}Add another<br><span>household.</span>{% endif %}</h1>
+    <p>Household size and location shape every target in your readiness plan — from litres of water to the right heater.</p>
+  </div>
 </section>
-
+<section class="section">
+  <div class="dashboard">
+    <article class="card frost">
+      <div class="eyebrow">HOW IT WORKS</div>
+      <h3>Three steps to a plan</h3>
+      <label class="check" style="cursor:default"><span class="cat-icon">1</span>Describe your household</label>
+      <label class="check" style="cursor:default"><span class="cat-icon">2</span>Answer 8 quick readiness questions</label>
+      <label class="check" style="cursor:default;border:0"><span class="cat-icon">3</span>Get a score and a budget-aware shopping list</label>
+    </article>
+    <article class="card">
+      <h3>Household details</h3>
+      {% with action="/households/", submit_label="Create household →", cancel_href=(None if first_household else "/households/") %}
+        {% include "households/_form.html" %}
+      {% endwith %}
+    </article>
+  </div>
+</section>
 {% endblock %}

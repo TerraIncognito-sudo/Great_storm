@@ -1,13 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Error{% endblock %}
 {% block content %}
-<div style="text-align:center;padding:80px 24px;">
-  <div style="font-size:56px;margin-bottom:16px;">❄</div>
-  <div class="eyebrow" style="color:var(--critical);">SYSTEM ERROR</div>
-  <h2 style="color:var(--critical);margin-top:8px;">Something went wrong</h2>
-  <p class="text-muted" style="max-width:400px;margin:12px auto 28px;">
-    An unexpected error occurred. Please try again or return to the home page.
-  </p>
-  <a href="/" class="btn">Go Home</a>
-</div>
+<section class="hero compact frost">
+  <div class="hero-copy">
+    <div class="eyebrow" style="color:#ff8a8a">SOMETHING WENT WRONG</div>
+    <h1>{{ title or "The lights flickered." }}</h1>
+    <p>{{ message or "An unexpected error occurred. Your saved answers are safe — try again, or head back home." }}</p>
+    <div class="actions">
+      <a href="/" class="btn">Go home</a>
+      <a href="javascript:history.back()" class="btn outline">Go back</a>
+    </div>
+  </div>
+</section>
 {% endblock %}
