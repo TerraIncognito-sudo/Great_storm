@@ -134,6 +134,7 @@ def _render_step(
     errors: dict[str, str] | None = None,
     prefilled: bool = False,
     status_code: int = 200,
+    edit_assessment_id: int | None = None,
 ):
     category = CATEGORIES[step_number - 1]
     return templates.TemplateResponse(
@@ -149,9 +150,83 @@ def _render_step(
             "answered_steps": answered,
             "errors": errors or {},
             "prefilled": prefilled,
+            "edit_mode": edit_assessment_id is not None,
+            "edit_assessment_id": edit_assessment_id,
         },
         status_code=status_code,
     )
+
+
+async def _save_answers(
+    assessment_id: int, category: str, parsed: dict[str, Any], db: AsyncSession
+) -> None:
+    existing = {
+        row.question_key: row
+        for row in (
+            await db.execute(
+                select(AssessmentAnswer).where(AssessmentAnswer.assessment_id == assessment_id)
+            )
+        )
+        .scalars()
+        .all()
+    }
+    for key, value in parsed.items():
+        serialised = json.dumps(value)
+        if key in existing:
+            existing[key].answer_value = serialised
+        else:
+            db.add(
+                AssessmentAnswer(
+                    assessment_id=assessment_id,
+                    category=category,
+                    question_key=key,
+                    answer_value=serialised,
+                )
+            )
+    await db.flush()
+
+
+async def _score_assessment(
+    assessment: Assessment, household: Household, answers: dict[str, Any], db: AsyncSession
+) -> bool:
+    """
+    (Re)calculate and persist every category score and the overall score (AC-04-4).
+    Returns True when the set of gaps changed, i.e. cached recommendations are stale.
+    """
+    household_schema = HouseholdSchema.model_validate(household)
+    results = [calculate_category_score(cat, answers, household_schema) for cat in CATEGORIES]
+    existing_scores = {
+        s.category: s
+        for s in (
+            await db.execute(
+                select(CategoryScore).where(CategoryScore.assessment_id == assessment.id)
+            )
+        )
+        .scalars()
+        .all()
+    }
+
+    def gaps(rows) -> set[tuple]:
+        return {(r.category, r.severity, r.gap_summary) for r in rows if r.severity != "good"}
+
+    before = gaps(existing_scores.values())
+    for cs in results:
+        row = existing_scores.get(cs.category)
+        if row:
+            row.score, row.severity, row.gap_summary = cs.score, cs.severity, cs.gap_summary
+        else:
+            db.add(
+                CategoryScore(
+                    assessment_id=assessment.id,
+                    category=cs.category,
+                    score=cs.score,
+                    severity=cs.severity,
+                    gap_summary=cs.gap_summary,
+                )
+            )
+    assessment.overall_score = calculate_overall_score(results)
+    await db.flush()
+    return before != gaps(results)
 
 
 # ── routes ───────────────────────────────────────────────────────────────────
@@ -257,30 +332,7 @@ async def post_step(step_number: int, request: Request, db: AsyncSession = Depen
             status_code=422,
         )
 
-    existing = {
-        row.question_key: row
-        for row in (
-            await db.execute(
-                select(AssessmentAnswer).where(AssessmentAnswer.assessment_id == assessment.id)
-            )
-        )
-        .scalars()
-        .all()
-    }
-    for key, value in parsed.items():
-        serialised = json.dumps(value)
-        if key in existing:
-            existing[key].answer_value = serialised
-        else:
-            db.add(
-                AssessmentAnswer(
-                    assessment_id=assessment.id,
-                    category=category,
-                    question_key=key,
-                    answer_value=serialised,
-                )
-            )
-    await db.flush()
+    await _save_answers(assessment.id, category, parsed, db)
 
     if step_number < TOTAL_STEPS:
         return RedirectResponse(f"/assessment/step/{step_number + 1}", status_code=303)
@@ -292,35 +344,95 @@ async def post_step(step_number: int, request: Request, db: AsyncSession = Depen
     if missing:
         return RedirectResponse(f"/assessment/step/{missing[0]}", status_code=303)
 
-    household_schema = HouseholdSchema.model_validate(household)
-    results = [calculate_category_score(cat, all_answers, household_schema) for cat in CATEGORIES]
-    existing_scores = {
-        s.category: s
-        for s in (
-            await db.execute(
-                select(CategoryScore).where(CategoryScore.assessment_id == assessment.id)
-            )
-        )
-        .scalars()
-        .all()
-    }
-    for cs in results:
-        row = existing_scores.get(cs.category)
-        if row:
-            row.score, row.severity, row.gap_summary = cs.score, cs.severity, cs.gap_summary
-        else:
-            db.add(
-                CategoryScore(
-                    assessment_id=assessment.id,
-                    category=cs.category,
-                    score=cs.score,
-                    severity=cs.severity,
-                    gap_summary=cs.gap_summary,
-                )
-            )
-
-    assessment.overall_score = calculate_overall_score(results)
+    await _score_assessment(assessment, household, all_answers, db)
     assessment.status = "complete"
     assessment.completed_at = datetime.now(UTC).replace(tzinfo=None)
     await db.flush()
     return RedirectResponse(f"/results/{assessment.id}", status_code=303)
+
+
+# ── editing a completed assessment ───────────────────────────────────────────
+
+
+async def _editable(request: Request, assessment_id: int, db: AsyncSession):
+    household = await _current_household(request, db)
+    if household is None:
+        return None, None
+    assessment = await db.get(Assessment, assessment_id)
+    if (
+        assessment is None
+        or assessment.household_id != household.id
+        or assessment.status != "complete"
+    ):
+        return household, None
+    return household, assessment
+
+
+@router.get("/{assessment_id}/edit/{step_number}", response_class=HTMLResponse)
+async def edit_step(
+    assessment_id: int, step_number: int, request: Request, db: AsyncSession = Depends(get_db)
+):
+    household, assessment = await _editable(request, assessment_id, db)
+    if household is None:
+        return RedirectResponse("/households/", status_code=303)
+    if assessment is None:
+        return RedirectResponse("/dashboard/", status_code=303)
+    if step_number < 1 or step_number > TOTAL_STEPS:
+        return RedirectResponse(f"/assessment/{assessment_id}/edit/1", status_code=303)
+
+    answers = await _answers(assessment.id, db)
+    return _render_step(
+        request,
+        household,
+        step_number,
+        answers,
+        set(range(1, TOTAL_STEPS + 1)),
+        edit_assessment_id=assessment.id,
+    )
+
+
+@router.post("/{assessment_id}/edit/{step_number}", response_class=HTMLResponse)
+async def save_edit_step(
+    assessment_id: int, step_number: int, request: Request, db: AsyncSession = Depends(get_db)
+):
+    household, assessment = await _editable(request, assessment_id, db)
+    if household is None:
+        return RedirectResponse("/households/", status_code=303)
+    if assessment is None:
+        return RedirectResponse("/dashboard/", status_code=303)
+    if step_number < 1 or step_number > TOTAL_STEPS:
+        return RedirectResponse(f"/assessment/{assessment_id}/edit/1", status_code=303)
+
+    category = CATEGORIES[step_number - 1]
+    form = await request.form()
+    parsed, errors = _parse_step(_visible_questions(category, household), form)
+    if errors:
+        current = await _answers(assessment.id, db)
+        submitted: dict[str, Any] = {k: form.get(k) for k in form.keys()}
+        for q in QUESTIONS[category]:
+            if q["input_type"] == "checkbox":
+                submitted[q["key"]] = q["key"] in form
+        return _render_step(
+            request,
+            household,
+            step_number,
+            {**current, **submitted},
+            set(range(1, TOTAL_STEPS + 1)),
+            errors=errors,
+            status_code=422,
+            edit_assessment_id=assessment.id,
+        )
+
+    await _save_answers(assessment.id, category, parsed, db)
+    gaps_changed = await _score_assessment(
+        assessment, household, await _answers(assessment.id, db), db
+    )
+    if gaps_changed:
+        from app.routers.results import invalidate_recommendations
+
+        await invalidate_recommendations(assessment.id, db)
+
+    then = str(form.get("jump") or form.get("then") or "results")
+    if then.isdigit() and 1 <= int(then) <= TOTAL_STEPS:
+        return RedirectResponse(f"/assessment/{assessment.id}/edit/{then}", status_code=303)
+    return RedirectResponse(f"/results/{assessment.id}?updated={category}", status_code=303)

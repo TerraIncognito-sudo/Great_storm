@@ -85,6 +85,8 @@
       <h3>Readiness by category</h3>
       <div class="cat-list">
       {% if latest_scores %}
+        {% set row_base = '/results/' ~ latest_assessment.id ~ '#rec-' %}
+        {% set edit_base = '/assessment/' ~ latest_assessment.id ~ '/edit/' %}
         {% for score in latest_scores %}{% include "partials/category_row.html" %}{% endfor %}
       {% else %}
         {% for cat in CATEGORIES %}

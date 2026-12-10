@@ -315,3 +315,44 @@ class TestOverallScore:
 def test_unknown_category_raises_value_error():
     with pytest.raises(ValueError, match="Unknown category"):
         calculate_category_score("unknown_cat", {}, _household())
+
+
+# ── Power-dependent water and heat ─────────────────────────────────────────
+
+class TestWellWater:
+    def test_runnable_well_is_full_score_without_stored_water(self):
+        result = _score("water", {"water_well": True, "water_well_backup": True, "water_litres_stored": 0})
+        assert result.score == 100.0
+        assert result.gap_summary is None
+
+    def test_well_without_backup_scores_on_stored_water(self):
+        result = _score("water", {"water_well": True, "water_litres_stored": 72}, _household(adults=2))
+        assert result.score == 50.0
+        assert "well pump" in result.gap_summary
+
+    def test_backup_tick_ignored_when_not_on_well(self):
+        # A leftover tick on the hidden follow-up question must not count.
+        result = _score("water", {"water_well": False, "water_well_backup": True, "water_litres_stored": 0})
+        assert result.score == 0.0
+
+
+class TestPoweredHeat:
+    def test_pellet_stove_with_generator_counts_as_heat(self):
+        result = _score("heat", {"heat_powered_source": True, "power_generator_watts": 3500,
+                                 "heat_spare_blankets": True})
+        assert result.score == 100.0
+
+    def test_pellet_stove_with_big_battery_counts_as_heat(self):
+        result = _score("heat", {"heat_powered_source": True, "power_battery_wh": 2000})
+        assert result.score == 60.0
+
+    def test_pellet_stove_without_backup_power_does_not_count(self):
+        result = _score("heat", {"heat_powered_source": True, "power_battery_wh": 500,
+                                 "heat_spare_blankets": True})
+        assert result.score == 40.0
+        assert "backup power for your heat source" in result.gap_summary
+
+    def test_generator_alone_without_powered_heat_source_is_not_heat(self):
+        result = _score("heat", {"power_generator_watts": 5000})
+        assert result.score == 0.0
+        assert "grid-independent heat source" in result.gap_summary

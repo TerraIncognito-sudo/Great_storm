@@ -2,13 +2,20 @@
 {% block title %}Step {{ step_number }} — {{ CATEGORY_LABELS[category] }}{% endblock %}
 {% block content %}
 <div id="wizard">
+  {% if edit_mode %}
+  <div class="eyebrow">EDITING YOUR COMPLETED ASSESSMENT · SECTION {{ step_number }} OF {{ total_steps }}</div>
+  {% else %}
   <div class="eyebrow">READINESS ASSESSMENT · STEP {{ step_number }} OF {{ total_steps }}</div>
+  {% endif %}
 
-  <nav class="stepper" aria-label="Assessment progress">
+  <nav class="stepper{% if edit_mode %} editing{% endif %}" aria-label="Assessment sections">
     {% for cat in CATEGORIES %}
       {% set n = loop.index %}
       {% if n == step_number %}
         <span class="current" aria-current="step">{{ CATEGORY_SHORT[cat] }}</span>
+      {% elif edit_mode %}
+        <a class="done" href="/assessment/{{ edit_assessment_id }}/edit/{{ n }}" data-jump="{{ n }}"
+           title="Save this section and jump to {{ CATEGORY_LABELS[cat] }}">{{ CATEGORY_SHORT[cat] }}</a>
       {% elif n in answered_steps or n < step_number %}
         <a class="done" href="/assessment/step/{{ n }}">{{ CATEGORY_SHORT[cat] }}</a>
       {% else %}
@@ -27,14 +34,17 @@
         </div>
       </div>
 
-      {% if prefilled %}
+      {% if edit_mode %}
+      <div class="notice" style="margin-top:18px">Click any section above to jump straight to it — your changes here are saved first. Your score updates as soon as you save.</div>
+      {% endif %}
+      {% if prefilled and not edit_mode %}
       <div class="notice" style="margin-top:18px">Pre-filled from your last assessment — update anything that has changed.</div>
       {% endif %}
       {% if errors %}
       <div class="notice error" style="margin-top:18px" role="alert">Please fix the highlighted {{ 'answer' if errors|length == 1 else 'answers' }} below.</div>
       {% endif %}
 
-      <form method="POST" action="/assessment/step/{{ step_number }}" hx-boost="true" novalidate style="margin-top:18px">
+      <form id="step-form" method="POST" action="{% if edit_mode %}/assessment/{{ edit_assessment_id }}/edit/{{ step_number }}{% else %}/assessment/step/{{ step_number }}{% endif %}" hx-boost="true" novalidate style="margin-top:18px">
         {% for q in questions %}
           {% if q.input_type == 'checkbox' %}
             {% set val = values.get(q.key, False) %}
@@ -67,6 +77,17 @@
           {% endif %}
         {% endfor %}
 
+        {% if edit_mode %}
+        <input type="hidden" name="jump" value="" />
+        <div class="wizard-actions">
+          <a href="/results/{{ edit_assessment_id }}" class="link" style="font-weight:600">Cancel</a>
+          <span class="spacer"></span>
+          {% if step_number < total_steps %}
+            <button type="submit" name="then" value="{{ step_number + 1 }}" class="btn outline">Save &amp; next: {{ CATEGORY_SHORT[CATEGORIES[step_number]] }} →</button>
+          {% endif %}
+          <button type="submit" name="then" value="results" class="btn">Save &amp; see results</button>
+        </div>
+        {% else %}
         <div class="wizard-actions">
           {% if step_number > 1 %}
             <a href="/assessment/step/{{ step_number - 1 }}" class="btn outline">← Back</a>
@@ -77,6 +98,7 @@
             {% if step_number == total_steps %}See my results →{% else %}Next: {{ CATEGORY_SHORT[CATEGORIES[step_number]] }} →{% endif %}
           </button>
         </div>
+        {% endif %}
       </form>
     </article>
 
@@ -85,7 +107,7 @@
       <div class="eyebrow" style="margin-top:12px">WHY THIS MATTERS</div>
       <p style="color:var(--soft)">{{ CATEGORY_TIPS[category] }}</p>
       <div class="meter"><div style="width:{{ (((step_number - 1) / total_steps) * 100) | int }}%"></div></div>
-      <small>{{ answered_steps | length }} of {{ total_steps }} steps saved · answers save each time you press Next.</small>
+      {% if edit_mode %}<small>Editing a completed assessment. Saving any section recalculates your score; recommendations refresh only if your gaps change.</small>{% else %}<small>{{ answered_steps | length }} of {{ total_steps }} steps saved · answers save each time you press Next.</small>{% endif %}
     </aside>
   </div>
 </div>
@@ -103,6 +125,15 @@ function gfToggleDependents() {
 if (!window.gfWizardBound) {
   window.gfWizardBound = true;
   document.addEventListener('change', e => { if (e.target.type === 'checkbox') gfToggleDependents(); });
+  // Edit mode: section headings save the current section, then jump to the clicked one.
+  document.addEventListener('click', e => {
+    const link = e.target.closest('[data-jump]');
+    const form = document.getElementById('step-form');
+    if (!link || !form || !form.elements.jump) return;
+    e.preventDefault();
+    form.elements.jump.value = link.dataset.jump;
+    form.requestSubmit();
+  });
 }
 gfToggleDependents();
 </script>

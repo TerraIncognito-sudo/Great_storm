@@ -48,7 +48,7 @@
 
     {% for group in groups %}
     {% set s = group.score %}
-    <section class="rec-group">
+    <section class="rec-group" id="rec-{{ group.category }}">
       <header class="rec-group-head">
         <div class="cat-icon" aria-hidden="true">{{ CATEGORY_ICONS.get(group.category, '◈') }}</div>
         <div>
@@ -56,7 +56,10 @@
           <h3>{{ CATEGORY_LABELS.get(group.category, group.category) }}</h3>
           {% if s and s.gap_summary %}<div class="cat-gap">{{ s.gap_summary }}</div>{% endif %}
         </div>
-        {% if s %}<div class="cat-score {{ s.severity }}">{{ s.score | int }}%</div>{% endif %}
+        <div class="rec-group-side">
+          {% if s %}<div class="cat-score {{ s.severity }}">{{ s.score | int }}%</div>{% endif %}
+          <a class="cat-edit" href="/assessment/{{ assessment_id }}/edit/{{ CATEGORIES.index(group.category) + 1 if group.category in CATEGORIES else 1 }}">✎ Edit answers</a>
+        </div>
       </header>
       <div class="rec-grid">
         {% set option_count = group.options | length %}

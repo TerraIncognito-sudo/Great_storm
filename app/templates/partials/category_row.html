@@ -1,11 +1,21 @@
-{# expects: score (CategoryScore) #}
+{# expects: score (CategoryScore)
+   optional row_base  (e.g. "#rec-")  → gap rows link to their recommendations (whole row is clickable)
+   optional edit_base (e.g. "/assessment/3/edit/") → "Edit" link to that section's answers #}
 {% set sev = score.severity %}
-<div class="cat-row">
+{% set linked = row_base is defined and row_base and sev != 'good' %}
+{% set label = CATEGORY_LABELS.get(score.category, score.category) %}
+<div class="cat-row{% if linked %} linked{% endif %}">
   <div class="cat-icon" aria-hidden="true">{{ CATEGORY_ICONS.get(score.category, '◈') }}</div>
   <div>
-    <div class="cat-name">{{ CATEGORY_LABELS.get(score.category, score.category) }}</div>
+    <div class="cat-name">
+      {% if linked %}<a class="row-link" href="{{ row_base }}{{ score.category }}" data-rec-link="rec-{{ score.category }}" title="See what to buy for {{ label }}">{{ label }}</a> <span class="cat-go">See options ↓</span>
+      {% else %}{{ label }}{% endif %}
+    </div>
     {% if score.gap_summary %}<div class="cat-gap">{{ score.gap_summary }}</div>{% elif score.score >= 100 %}<div class="cat-gap">Covered — nothing missing.</div>{% else %}<div class="cat-gap">Nearly there — review your answers for this category.</div>{% endif %}
     <div class="meter thin" role="presentation"><div class="{{ sev }}" style="width:{{ score.score | int }}%"></div></div>
   </div>
   <div class="cat-score {{ sev }}">{{ score.score | int }}%</div>
+  {% if edit_base is defined and edit_base %}
+    <a class="cat-edit" href="{{ edit_base }}{{ CATEGORIES.index(score.category) + 1 }}" aria-label="Edit your {{ label }} answers" title="Edit your {{ label }} answers">✎ Edit</a>
+  {% endif %}
 </div>

@@ -42,11 +42,18 @@ def _score_water(answers: dict[str, Any], household: HouseholdSchema) -> tuple[f
     total_people = max(total_people, 1)
     target_litres = t["litres_per_person_per_day"] * t["target_days"] * total_people
     litres = _parse_float(answers.get("water_litres_stored", 0))
+    on_well = _parse_bool(answers.get("water_well", False))
+    if on_well and _parse_bool(answers.get("water_well_backup", False)):
+        # The household can keep its well pump running, so tap water keeps flowing.
+        return 100.0, None
+
     score = min(100.0, (litres / target_litres) * 100.0) if target_litres > 0 else 0.0
     gap = None
     if score < 100:
         needed = max(0, target_litres - litres)
         gap = f"Store {needed:.0f} more litres to reach {t['target_days']}-day supply"
+        if on_well:
+            gap += ", or set up backup power for your well pump"
     return score, gap
 
 
@@ -86,20 +93,38 @@ def _score_power(answers: dict[str, Any]) -> tuple[float, str | None]:
     return score, gap
 
 
+def can_power_heat(answers: dict[str, Any]) -> bool:
+    """Whether the household's backup power can run a plug-in heat source."""
+    t = SCORING_THRESHOLDS["powered_heat"]
+    generator_w = _parse_float(answers.get("power_generator_watts", 0))
+    battery_wh = _parse_float(answers.get("power_battery_wh", 0))
+    return generator_w >= t["min_w_generator"] or battery_wh >= t["min_wh_battery"]
+
+
 def _score_heat(answers: dict[str, Any]) -> tuple[float, str | None]:
     t = SCORING_THRESHOLDS["heat"]
+    pt = SCORING_THRESHOLDS["powered_heat"]
     grid_independent = _parse_bool(answers.get("heat_grid_independent", False))
+    powered_source = _parse_bool(answers.get("heat_powered_source", False))
     spare_blankets = _parse_bool(answers.get("heat_spare_blankets", False))
+    # A pellet stove or furnace counts as a working heat source when backup power can run it.
+    has_heat = grid_independent or (powered_source and can_power_heat(answers))
     score = 0.0
-    if grid_independent:
+    if has_heat:
         score += t["source_points"]
     if spare_blankets:
         score += t["bedding_points"]
     gap = None
     if score < 100:
         parts = []
-        if not grid_independent:
-            parts.append("add a grid-independent heat source")
+        if not has_heat:
+            if powered_source:
+                parts.append(
+                    f"get backup power for your heat source (a {pt['min_w_generator']} W+ "
+                    f"generator or {pt['min_wh_battery']} Wh+ battery)"
+                )
+            else:
+                parts.append("add a grid-independent heat source")
         if not spare_blankets:
             parts.append("stock spare blankets or sleeping bags")
         gap = "To improve: " + " and ".join(parts) if parts else None

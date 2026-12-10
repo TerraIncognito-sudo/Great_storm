@@ -30,6 +30,8 @@ router = APIRouter(prefix="/results", tags=["results"])
 # Lost on restart, which is fine: with no cached rows, generation is simply re-triggered.
 _generation_status: dict[int, str] = {}
 _generation_errors: dict[int, str] = {}
+# Bumped whenever answers change, so an in-flight generation for old answers is discarded.
+_generation_epoch: dict[int, int] = {}
 
 
 def _db_recs_to_items(recs: list[Recommendation]) -> list[RecommendationItem]:
@@ -59,6 +61,15 @@ def _db_recs_to_items(recs: list[Recommendation]) -> list[RecommendationItem]:
     return sorted(items, key=lambda x: x.priority)
 
 
+async def invalidate_recommendations(assessment_id: int, db: AsyncSession) -> None:
+    """Drop cached recommendations so they are regenerated for the edited answers."""
+    await db.execute(delete(Recommendation).where(Recommendation.assessment_id == assessment_id))
+    await db.flush()
+    _generation_status.pop(assessment_id, None)
+    _generation_errors.pop(assessment_id, None)
+    _generation_epoch[assessment_id] = _generation_epoch.get(assessment_id, 0) + 1
+
+
 async def _run_generation(
     assessment_id: int,
     household: HouseholdSchema,
@@ -67,16 +78,25 @@ async def _run_generation(
     """Background task wrapper for generate_recommendations."""
     _generation_status[assessment_id] = "pending"
     _generation_errors.pop(assessment_id, None)
+    epoch = _generation_epoch.get(assessment_id, 0)
     try:
         async with AsyncSessionLocal() as db:
             await generate_recommendations(assessment_id, household, category_scores, db)
+            if _generation_epoch.get(assessment_id, 0) != epoch:
+                await db.rollback()  # answers were edited mid-generation; results are stale
+                logger.info("Discarded stale recommendations for assessment %d", assessment_id)
+                return
             await db.commit()
         _generation_status[assessment_id] = "ready"
     except RecommendationGenerationError as exc:
+        if _generation_epoch.get(assessment_id, 0) != epoch:
+            return
         logger.warning("Recommendation generation failed for %d: %s", assessment_id, exc)
         _generation_errors[assessment_id] = str(exc)
         _generation_status[assessment_id] = "error"
     except Exception as exc:  # background task: never let it die silently
+        if _generation_epoch.get(assessment_id, 0) != epoch:
+            return
         logger.exception("Unexpected error generating recommendations for %d", assessment_id)
         _generation_errors[assessment_id] = str(exc)
         _generation_status[assessment_id] = "error"
@@ -232,6 +252,7 @@ async def results_page(
             "household": household,
             "scores": scores,
             "gap_count": sum(1 for s in scores if s.severity != "good"),
+            "updated": request.query_params.get("updated"),
             **await _rec_context(assessment_id, db, None),
         },
     )

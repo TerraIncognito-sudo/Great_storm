@@ -49,13 +49,14 @@ CATEGORY_ICONS: dict[str, str] = {
 
 CATEGORY_TIPS: dict[str, str] = {
     "water": "Plan on about 4 litres per person per day. Pets count as half a person here. "
-    "Water mains and well pumps can stop working when the power is out.",
+    "On a well? The pump stops when the power does — unless you can run it on backup power, "
+    "in which case you're covered.",
     "food": "Pick shelf-stable food that needs little or no cooking. A camp stove or BBQ "
     "must only ever be used outdoors.",
     "power": "Even a small power station keeps phones, lights and a CPAP running. "
     "Generators must run outdoors, far from windows and doors.",
-    "heat": "Ice storms often bring several days of cold. Plan a heat source that does not "
-    "need grid power, or a safe heated place you can go to.",
+    "heat": "Ice storms often bring several days of cold. A wood stove or gas fireplace works "
+    "without power; a pellet stove or furnace only works if your generator or battery can run it.",
     "communication": "Cell networks can be overloaded or down. A battery or hand-crank radio "
     "keeps you on emergency broadcasts.",
     "first_aid": "Falls on ice and injuries from clearing debris are common. Keep a kit stocked "
@@ -76,6 +77,20 @@ OPTION_LABELS: dict[str, str] = {
 
 QUESTIONS: dict[str, list[dict]] = {
     "water": [
+        {
+            "key": "water_well",
+            "label": "Our water comes from a well with an electric pump",
+            "input_type": "checkbox",
+            "default": False,
+        },
+        {
+            "key": "water_well_backup",
+            "label": "We can run the well pump during an outage "
+            "(generator with transfer switch or inlet, or a battery system wired to it)",
+            "input_type": "checkbox",
+            "show_if": "water_well",
+            "default": False,
+        },
         {
             "key": "water_litres_stored",
             "label": "Litres of water currently stored",
@@ -140,6 +155,13 @@ QUESTIONS: dict[str, list[dict]] = {
         {
             "key": "heat_grid_independent",
             "label": "Heating source works without grid power (wood stove, gas fireplace, propane)",
+            "input_type": "checkbox",
+            "default": False,
+        },
+        {
+            "key": "heat_powered_source",
+            "label": "Heat source that needs electricity to run (pellet stove, furnace blower, "
+            "boiler pump) — it counts if your backup power can run it",
             "input_type": "checkbox",
             "default": False,
         },
@@ -259,6 +281,12 @@ SCORING_THRESHOLDS: dict[str, dict] = {
     "water": {
         "litres_per_person_per_day": 4.0,
         "target_days": 18,
+    },
+    # Backup power needed to run a plug-in heat source (pellet stove ~100-500 W running,
+    # furnace blower ~400-800 W) for a meaningful stretch of an outage.
+    "powered_heat": {
+        "min_w_generator": 1000,
+        "min_wh_battery": 2000,
     },
     "food": {
         "target_days": 14,

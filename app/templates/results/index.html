@@ -5,6 +5,12 @@
 {% set sev = overall | severity %}
 
 <section class="section" style="padding-top:10px">
+  {% if updated %}
+  <div class="notice" role="status">
+    <span><b>Saved.</b> Your {{ CATEGORY_LABELS.get(updated, 'assessment') }} answers were updated and your score recalculated{% if mode == 'pending' %} — refreshing your recommendations now{% endif %}.</span>
+    <a class="link" href="/assessment/{{ assessment.id }}/edit/{{ CATEGORIES.index(updated) + 1 if updated in CATEGORIES else 1 }}">Keep editing</a>
+  </div>
+  {% endif %}
   <div class="eyebrow">READINESS REPORT · {{ assessment.completed_at.strftime('%b %-d, %Y') if assessment.completed_at else '' }}</div>
   <div class="section-head">
     <h2>{{ household.display_name }}: <span>{{ SEVERITY_TEXT[sev] | lower }}</span></h2>
@@ -21,14 +27,18 @@
       <small>Weighted average — water, heat and medications count double. This measures preparedness, not actual safety.</small>
       <div class="actions">
         {% if gap_count %}<a href="#plan" class="btn">See what to buy ↓</a>{% endif %}
-        <form method="POST" action="/assessment/start" class="inline-form">
-          <button type="submit" class="btn outline">Re-take assessment</button>
+        <a href="/assessment/{{ assessment.id }}/edit/1" class="btn outline">Edit answers</a>
+        <form method="POST" action="/assessment/start" class="inline-form"
+              onsubmit="return confirm('Start a brand-new assessment? Your current answers will be pre-filled.');">
+          <button type="submit" class="btn outline">Re-take</button>
         </form>
       </div>
     </article>
     <article class="card">
       <h3>Readiness by category</h3>
       <div class="cat-list">
+        {% set row_base = '#rec-' %}
+        {% set edit_base = '/assessment/' ~ assessment.id ~ '/edit/' %}
         {% for score in scores %}{% include "partials/category_row.html" %}{% endfor %}
       </div>
     </article>
@@ -70,6 +80,16 @@
 
 {% block scripts %}
 <script>
+// Category rows jump to that gap's recommendations. While the AI list is still loading
+// (or the AI skipped a category) the section doesn't exist yet, so fall back to the plan.
+document.querySelectorAll('[data-rec-link]').forEach(link => link.addEventListener('click', e => {
+  const target = document.getElementById(link.dataset.recLink);
+  e.preventDefault();
+  const dest = target || document.getElementById('plan');
+  dest.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  history.replaceState(null, '', target ? '#' + link.dataset.recLink : '#plan');
+  if (target) { target.classList.remove('flash'); void target.offsetWidth; target.classList.add('flash'); }
+}));
 document.querySelectorAll('[data-budget]').forEach(btn => btn.addEventListener('click', () => {
   const input = document.getElementById('budget-input');
   input.value = btn.dataset.budget;
