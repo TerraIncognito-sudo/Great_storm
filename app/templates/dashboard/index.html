@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="mb-8">
+  <h1 class="text-2xl font-bold text-white mb-1">{{ household.display_name }}</h1>
+  <p class="text-slate-400 text-sm">📍 {{ household.city_region }} &nbsp;·&nbsp;
+    {{ household.adults }} adult{{ 's' if household.adults != 1 }}{% if household.children %}, {{ household.children }} child{{ 'ren' if household.children != 1 else '' }}{% endif %}{% if household.pets %}, {{ household.pets }} pet{{ 's' if household.pets != 1 }}{% endif %}
+  </p>
+</div>
+
+{% if latest_assessment and latest_assessment.status == 'complete' %}
+  <div class="rounded-xl border border-[#0f3460] bg-[#16213e] p-6 mb-6">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-semibold text-white">Last Assessment</h2>
+      <div class="text-right">
+        <div class="text-3xl font-bold
+          {% if latest_assessment.overall_score >= 70 %}text-[#44ff88]
+          {% elif latest_assessment.overall_score >= 40 %}text-[#ffaa00]
+          {% else %}text-[#ff4444]{% endif %}">
+          {{ latest_assessment.overall_score | int }}%
+        </div>
+        <div class="text-xs text-slate-400">overall readiness</div>
+      </div>
+    </div>
+    {% if latest_scores %}
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+        {% for score in latest_scores %}
+          {% include "partials/score_card.html" %}
+        {% endfor %}
+      </div>
+    {% endif %}
+    <div class="flex gap-3 mt-4">
+      <a href="/results/{{ latest_assessment.id }}"
+         class="flex-1 text-center bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 px-4 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400">
+        View Full Results
+      </a>
+      <form method="POST" action="/assessment/start">
+        <button type="submit"
+                class="px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:text-white hover:border-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm">
+          Re-take Assessment
+        </button>
+      </form>
+    </div>
+  </div>
+{% elif latest_assessment and latest_assessment.status == 'in_progress' %}
+  <div class="rounded-xl border border-[#ffaa00] bg-yellow-900/10 p-6 mb-6">
+    <h2 class="text-lg font-semibold text-[#ffaa00] mb-2">Assessment In Progress</h2>
+    <p class="text-slate-400 text-sm mb-4">You have an unfinished assessment. Resume to continue.</p>
+    <a href="/assessment/resume"
+       class="inline-block bg-[#ffaa00] hover:bg-yellow-400 text-black font-semibold py-2 px-6 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-yellow-400">
+      Resume Assessment
+    </a>
+  </div>
+{% else %}
+  <div class="rounded-xl border border-[#0f3460] bg-[#16213e] p-8 text-center mb-6">
+    <div class="text-5xl mb-4">🌩️</div>
+    <h2 class="text-xl font-semibold text-white mb-2">No Assessment Yet</h2>
+    <p class="text-slate-400 text-sm mb-6">Find out how prepared you are for an extended power outage.</p>
+    <form method="POST" action="/assessment/start">
+      <button type="submit"
+              class="bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 px-8 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400">
+        Start Assessment
+      </button>
+    </form>
+  </div>
+{% endif %}
+{% endblock %}

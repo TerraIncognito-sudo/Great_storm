@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Your Readiness Results{% endblock %}
+{% block content %}
+<div class="mb-8">
+  <h1 class="text-2xl font-bold text-white mb-1">Readiness Results</h1>
+  <p class="text-slate-400 text-sm">{{ household.display_name }} &nbsp;·&nbsp; {{ household.city_region }}</p>
+</div>
+
+<!-- Overall score -->
+<div class="rounded-xl border border-[#0f3460] bg-[#16213e] p-6 mb-6 text-center">
+  <div class="text-6xl font-bold mb-2
+    {% if assessment.overall_score >= 70 %}text-[#44ff88]
+    {% elif assessment.overall_score >= 40 %}text-[#ffaa00]
+    {% else %}text-[#ff4444]{% endif %}">
+    {{ assessment.overall_score | int }}%
+  </div>
+  <div class="text-slate-400 text-sm mb-1">Overall Readiness Score</div>
+  <div class="text-xs
+    {% if assessment.overall_score >= 70 %}text-[#44ff88]
+    {% elif assessment.overall_score >= 40 %}text-[#ffaa00]
+    {% else %}text-[#ff4444]{% endif %}">
+    {% if assessment.overall_score >= 70 %}Good — well prepared{% elif assessment.overall_score >= 40 %}Warning — some gaps to address{% else %}Critical — significant gaps{% endif %}
+  </div>
+</div>
+
+<!-- Category grid -->
+<h2 class="text-lg font-semibold text-white mb-3">Category Scores</h2>
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+  {% for score in scores %}
+    {% include "partials/score_card.html" %}
+  {% endfor %}
+</div>
+
+<!-- Recommendations section -->
+<div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <h2 class="text-lg font-semibold text-white">Recommendations</h2>
+  <div class="flex items-center gap-3">
+    <label class="text-sm text-slate-400 shrink-0" for="budget-input">Budget ($):</label>
+    <input type="number" id="budget-input" name="budget" min="0" placeholder="No limit"
+           hx-post="/results/{{ assessment.id }}/recommendations/filter"
+           hx-trigger="change delay:500ms, keyup changed delay:800ms"
+           hx-target="#recommendations-container"
+           hx-include="[name='budget']"
+           class="w-32 bg-[#16213e] border border-[#0f3460] rounded-lg px-3 py-1.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+  </div>
+</div>
+
+<div id="recommendations-container"
+     hx-get="/results/{{ assessment.id }}/recommendations"
+     hx-trigger="load"
+     hx-swap="innerHTML">
+  <!-- Loading spinner -->
+  <div class="text-center py-12">
+    <div class="inline-block w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+    <p class="text-slate-400 text-sm">Generating recommendations…</p>
+  </div>
+</div>
+
+<div class="mt-8 flex gap-3">
+  <form method="POST" action="/assessment/start">
+    <button type="submit"
+            class="px-6 py-2 rounded-lg border border-slate-600 text-slate-300 hover:text-white hover:border-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm">
+      Re-take Assessment
+    </button>
+  </form>
+  <a href="/dashboard/"
+     class="px-6 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm">
+    Dashboard
+  </a>
+</div>
+{% endblock %}

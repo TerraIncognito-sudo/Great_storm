@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Great Storm Planner{% endblock %} ⚡</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            storm: {
+              bg: '#1a1a2e',
+              card: '#16213e',
+              border: '#0f3460',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/htmx.org@2.0.0"></script>
+  <style>
+    body { background-color: #1a1a2e; color: #e2e8f0; }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="min-h-full font-sans">
+  {% include "partials/nav.html" %}
+  <main class="max-w-4xl mx-auto px-4 py-8">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="mt-16 py-4 text-center text-xs text-slate-500 border-t border-[#0f3460]">
+    Made with IBM Bob
+  </footer>
+</body>
+</html>

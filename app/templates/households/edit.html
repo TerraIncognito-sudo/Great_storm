@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Edit Household{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto">
+  <h1 class="text-2xl font-bold text-white mb-6">Edit Household</h1>
+
+  <form method="POST" action="/households/{{ household.id }}" class="space-y-4">
+    <div>
+      <label class="block text-sm font-medium text-slate-300 mb-1" for="display_name">Household Name</label>
+      <input type="text" id="display_name" name="display_name" value="{{ household.display_name }}"
+             class="w-full bg-[#16213e] border {{ 'border-[#ff4444]' if errors.display_name else 'border-[#0f3460]' }} rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-400" />
+      {% if errors.display_name %}<p class="text-[#ff4444] text-xs mt-1">{{ errors.display_name }}</p>{% endif %}
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-slate-300 mb-1" for="city_region">City / Region</label>
+      <input type="text" id="city_region" name="city_region" value="{{ household.city_region }}"
+             class="w-full bg-[#16213e] border {{ 'border-[#ff4444]' if errors.city_region else 'border-[#0f3460]' }} rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-400" />
+      {% if errors.city_region %}<p class="text-[#ff4444] text-xs mt-1">{{ errors.city_region }}</p>{% endif %}
+    </div>
+
+    <div class="grid grid-cols-3 gap-3">
+      <div>
+        <label class="block text-sm font-medium text-slate-300 mb-1">Adults</label>
+        <input type="number" name="adults" value="{{ household.adults }}" min="1" max="20"
+               class="w-full bg-[#16213e] border border-[#0f3460] rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-400" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-300 mb-1">Children</label>
+        <input type="number" name="children" value="{{ household.children }}" min="0" max="20"
+               class="w-full bg-[#16213e] border border-[#0f3460] rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-400" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-300 mb-1">Pets</label>
+        <input type="number" name="pets" value="{{ household.pets }}" min="0" max="20"
+               class="w-full bg-[#16213e] border border-[#0f3460] rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-400" />
+      </div>
+    </div>
+
+    <div class="flex gap-3 pt-2">
+      <button type="submit"
+              class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 px-6 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400">
+        Save Changes
+      </button>
+      <a href="/households/"
+         class="px-6 py-2 rounded-lg border border-slate-600 text-slate-400 hover:text-white hover:border-slate-400 transition-colors">
+        Cancel
+      </a>
+    </div>
+  </form>
+</div>
+{% endblock %}

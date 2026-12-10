@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Select Household{% endblock %}
+{% block content %}
+<div class="text-center mb-10">
+  <h1 class="text-3xl font-bold text-white mb-2">⚡ Great Storm Planner</h1>
+  <p class="text-slate-400">Select your household to continue</p>
+</div>
+
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+  {% for h in households %}
+  <div class="rounded-xl border border-[#0f3460] bg-[#16213e] p-6 hover:border-blue-500 transition-colors">
+    <h2 class="text-xl font-bold text-white mb-1">{{ h.display_name }}</h2>
+    <p class="text-sm text-slate-400 mb-1">📍 {{ h.city_region }}</p>
+    <p class="text-sm text-slate-400 mb-4">
+      {{ h.adults }} adult{{ 's' if h.adults != 1 }}{% if h.children %}, {{ h.children }} child{{ 'ren' if h.children != 1 else '' }}{% endif %}{% if h.pets %}, {{ h.pets }} pet{{ 's' if h.pets != 1 }}{% endif %}
+    </p>
+    <div class="flex gap-2">
+      <form method="POST" action="/households/{{ h.id }}/select" class="flex-1">
+        <button type="submit"
+          class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 px-4 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400">
+          Select
+        </button>
+      </form>
+      <a href="/households/{{ h.id }}/edit"
+         class="px-3 py-2 rounded-lg border border-slate-600 text-slate-400 hover:text-white hover:border-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm flex items-center">
+        Edit
+      </a>
+      <form method="POST" action="/households/{{ h.id }}"
+            hx-delete="/households/{{ h.id }}"
+            hx-confirm="Delete {{ h.display_name }}? This will remove all assessment data."
+            hx-target="body" hx-push-url="/households/">
+        <button type="button"
+                onclick="if(confirm('Delete {{ h.display_name }}? This will remove all assessment data.')) { fetch('/households/{{ h.id }}', {method:'DELETE'}).then(()=>window.location.href='/households/') }"
+                class="px-3 py-2 rounded-lg border border-red-800 text-red-400 hover:text-red-300 hover:border-red-600 transition-colors focus:outline-none focus:ring-2 focus:ring-red-400 text-sm">
+          ✕
+        </button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="text-center">
+  <a href="/households/new"
+     class="inline-block bg-slate-700 hover:bg-slate-600 text-white font-semibold py-2 px-6 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400">
+    + New Household
+  </a>
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% set severity_colours = {
+  'critical': 'border-[#ff4444] bg-red-900/20',
+  'warning': 'border-[#ffaa00] bg-yellow-900/20',
+  'good': 'border-[#44ff88] bg-green-900/20'
+} %}
+{% set text_colours = {
+  'critical': 'text-[#ff4444]',
+  'warning': 'text-[#ffaa00]',
+  'good': 'text-[#44ff88]'
+} %}
+{% set label_map = {
+  'water': 'Water Supply',
+  'food': 'Food Supply',
+  'power': 'Power Backup',
+  'heat': 'Heat & Warmth',
+  'communication': 'Communication',
+  'first_aid': 'First Aid',
+  'medications': 'Medications',
+  'misc': 'Vehicle & Finance'
+} %}
+<div class="rounded-lg border p-4 {{ severity_colours.get(score.severity, 'border-slate-600 bg-slate-800') }}">
+  <div class="flex items-center justify-between mb-2">
+    <h3 class="font-semibold text-white text-sm">{{ label_map.get(score.category, score.category) }}</h3>
+    <span class="text-2xl font-bold {{ text_colours.get(score.severity, 'text-white') }}">{{ score.score | int }}%</span>
+  </div>
+  <div class="w-full bg-slate-700 rounded-full h-2 mb-2">
+    <div class="h-2 rounded-full {{ 'bg-[#ff4444]' if score.severity == 'critical' else 'bg-[#ffaa00]' if score.severity == 'warning' else 'bg-[#44ff88]' }}"
+         style="width: {{ score.score | int }}%"></div>
+  </div>
+  {% if score.gap_summary %}
+    <p class="text-xs text-slate-400">{{ score.gap_summary }}</p>
+  {% endif %}
+</div>
