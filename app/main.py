@@ -13,6 +13,7 @@ from app.database import Base, engine
 from app.routers.assessment import router as assessment_router
 from app.routers.dashboard import router as dashboard_router
 from app.routers.households import router as households_router
+from app.routers.outage import router as outage_router
 from app.routers.results import router as results_router
 from app.templating import templates
 
@@ -50,6 +51,7 @@ app.include_router(households_router)
 app.include_router(dashboard_router)
 app.include_router(assessment_router)
 app.include_router(results_router)
+app.include_router(outage_router)
 
 
 @app.get("/")

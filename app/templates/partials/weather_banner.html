@@ -1,0 +1,32 @@
+{% if warning %}
+<section class="alert-banner {{ 'severe' if warning.severe else '' }}" role="alert">
+  <div class="alert-icon" aria-hidden="true">⚠</div>
+  <div class="alert-body">
+    <div class="eyebrow">ENVIRONMENT CANADA · {{ weather.city | upper }}{% if warning.demo %} · DEMO ALERT{% endif %}</div>
+    <h3>{{ warning.title }}{% if warning.expires %} <small>until {{ warning.expires.astimezone().strftime('%a %-I:%M %p') }}</small>{% endif %}</h3>
+    {% if latest_assessment %}
+      <p>
+        {% if warning.winter %}Ice and wind can bring down power lines.{% endif %}
+        {% if endurance %}Right now {{ household.display_name }} could manage about <b>{{ endurance.hours | duration }}</b> without power.{% endif %}
+        {% if gaps %}Your 48-hour checklist — what's still missing:{% else %}You're well prepared — top up water and charge your devices now.{% endif %}
+      </p>
+      {% if gaps %}
+      <ol class="alert-gaps">
+        {% for s in gaps %}
+        <li><a href="/results/{{ latest_assessment.id }}#rec-{{ s.category }}"><b>{{ CATEGORY_LABELS[s.category] }}</b></a> — {{ s.gap_summary or 'needs attention' }}</li>
+        {% endfor %}
+      </ol>
+      {% endif %}
+    {% else %}
+      <p>Take the three-minute assessment to see what your household is missing before it hits.</p>
+    {% endif %}
+    <div class="actions">
+      {% if latest_assessment and gaps %}<a class="btn sm" href="/results/{{ latest_assessment.id }}#plan">What to buy today →</a>{% endif %}
+      <a class="btn outline sm" href="/outage/">Open outage mode</a>
+      {% if warning.url %}<a class="link" href="{{ warning.url }}" target="_blank" rel="noopener">Read the warning ↗</a>{% endif %}
+    </div>
+  </div>
+</section>
+{% elif weather %}
+<p class="weather-line">❄ Environment Canada · {{ weather.city }}{% if weather.temperature_c is not none %} · {{ weather.temperature_c | round | int }}°C{% endif %} · no weather warnings right now.</p>
+{% endif %}

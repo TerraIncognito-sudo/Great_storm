@@ -9,10 +9,12 @@ class Settings(BaseSettings):
     session_secret_key: str = "dev-secret-change-me"
     database_url: str = "sqlite+aiosqlite:///./data/great_storm.db"
     debug: bool = False
+    # Show a sample freezing rain warning for every household (for demos when the sky is clear).
+    demo_weather_alert: bool = False
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 
-    @field_validator("debug", mode="before")
+    @field_validator("debug", "demo_weather_alert", mode="before")
     @classmethod
     def coerce_debug(cls, v: object) -> bool:
         if isinstance(v, bool):

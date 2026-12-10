@@ -15,6 +15,7 @@ from app.routers.assessment import (
     _in_progress,
     _latest_complete,
 )
+from app.services.endurance import estimate_endurance
 from app.templating import templates
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ async def dashboard_home(request: Request, db: AsyncSession = Depends(get_db)):
             "household": household,
             "latest_assessment": latest,
             "latest_scores": scores,
+            "endurance": estimate_endurance(latest_answers, household) if latest else None,
             "in_progress": in_progress,
             "progress_steps": progress_steps,
             "total_steps": len(CATEGORIES),

@@ -55,6 +55,8 @@
           <div class="eyebrow">GAP {{ loop.index }} · {{ group.options | length }} OPTIONS, BEST FIRST</div>
           <h3>{{ CATEGORY_LABELS.get(group.category, group.category) }}</h3>
           {% if s and s.gap_summary %}<div class="cat-gap">{{ s.gap_summary }}</div>{% endif %}
+          {% set f = factor_by_cat.get(group.category) %}
+          {% if f and f.hours < TARGET_HOURS %}<div class="rec-hours"><span class="chip {{ 'critical' if f.hours < 24 else 'warning' }}">Runs out in {{ f.hours | duration }}</span>{% if endurance.bottleneck and endurance.bottleneck.key == f.key %} <small>— this is what runs out first</small>{% endif %}</div>{% endif %}
         </div>
         <div class="rec-group-side">
           {% if s %}<div class="cat-score {{ s.severity }}">{{ s.score | int }}%</div>{% endif %}

@@ -288,6 +288,12 @@ SCORING_THRESHOLDS: dict[str, dict] = {
         "min_w_generator": 1000,
         "min_wh_battery": 2000,
     },
+    # A CPAP or oxygen concentrator needs its own backup: ~500 Wh is a couple of nights of CPAP.
+    "medical_device": {
+        "min_wh_battery": 500,
+        "min_w_generator": 500,
+        "no_backup_max_score": 30,
+    },
     "food": {
         "target_days": 14,
     },

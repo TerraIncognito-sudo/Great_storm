@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Outage plan · {{ household.display_name }} — Gridfrost</title>
+  <link rel="stylesheet" href="/static/print.css" />
+</head>
+<body>
+  <nav class="no-print toolbar">
+    <a href="/results/{{ assessment.id }}">← Back to report</a>
+    <button type="button" onclick="window.print()">Print this plan</button>
+    <span>Tip: print it and keep it on the fridge — it works when your phone and the internet don't.</span>
+  </nav>
+
+  <header>
+    <div class="brand">❄ GRIDFROST · OUTAGE PLAN</div>
+    <h1>{{ household.display_name }}</h1>
+    <p>{{ household.city_region }} · {{ household | members }} · assessed {{ assessment.completed_at.strftime('%b %-d, %Y') if assessment.completed_at else '' }}</p>
+  </header>
+
+  <section class="summary">
+    <div class="big">
+      <span>We could manage without power for about</span>
+      <b>{{ endurance.hours | duration }}</b>
+      <span>Goal: {{ TARGET_HOURS }} hours · Readiness score {{ assessment.overall_score | int }}%</span>
+    </div>
+    <table>
+      <thead><tr><th>Supply</th><th>Lasts</th><th>Notes</th></tr></thead>
+      <tbody>
+      {% for f in endurance.factors %}
+        <tr class="{{ 'short' if f.hours < TARGET_HOURS }}"><td>{{ f.label }}</td><td>{{ f.hours | duration }}</td><td>{{ f.note }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <div class="cols">
+    <section>
+      <h2>When the power goes out</h2>
+      <ol>
+        <li>Note the time. Report the outage to your utility.</li>
+        <li>Keep the fridge and freezer closed. Fridge food is safe about 4 hours; a full freezer about 48.</li>
+        <li>Unplug electronics. Turn on a battery or crank radio.</li>
+        {% if profile.well and not profile.well_backup %}<li><b>Your well pump stops</b> — use stored water only.</li>{% endif %}
+        {% if profile.generator_w %}<li>Run the generator <b>outdoors only</b>, away from doors and windows. Refuel only when it's off and cool.</li>{% endif %}
+        {% if profile.medical_device %}<li><b>Medical device:</b> if it's essential and backup runs low, go somewhere with power early.</li>{% endif %}
+        <li>Gather in one room, close off the rest, layer clothing.</li>
+        <li>Below 10 °C inside with babies, older adults or anyone unwell: go to a warming centre (call 211).</li>
+        <li>House near 4 °C and leaving? Shut off the main water and drain the taps.</li>
+        <li>Check on neighbours. Stay away from downed lines.</li>
+      </ol>
+
+      <h2 class="danger">Carbon monoxide</h2>
+      <p>Never run a generator, BBQ, camp stove or outdoor heater inside — including the garage. Headache, dizziness, nausea or confusion: <b>get everyone outside and call 911.</b></p>
+    </section>
+
+    <section>
+      <h2>Still to get</h2>
+      {% if plan %}
+      <table class="shopping">
+        <tbody>
+        {% for rec in plan %}
+          <tr><td class="box">☐</td><td><b>{{ rec.product_name }}</b><br><small>{{ CATEGORY_LABELS.get(rec.category, rec.category) }}</small></td><td class="price">${{ rec.estimated_price_low | int }}{% if rec.estimated_price_high > rec.estimated_price_low %}–{{ rec.estimated_price_high | int }}{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p><small>About ${{ plan_cost | int }} for the top pick in each gap.</small></p>
+      {% elif mode == 'pending' %}
+      <p>Your shopping list is still being prepared — reload in a minute.</p>
+      {% else %}
+      <p>Nothing missing — keep supplies rotated.</p>
+      {% endif %}
+
+      <h2>Category scores</h2>
+      <table class="scores">
+        <tbody>
+        {% for s in scores %}
+          <tr><td>{{ CATEGORY_LABELS[s.category] }}</td><td>{{ s.score | int }}%</td><td><small>{{ s.gap_summary or '✓' }}</small></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+
+      <h2>Numbers</h2>
+      <p class="lines">
+        Emergency: <b>911</b><br>
+        Warming centres &amp; local help: <b>211</b><br>
+        Utility outage line: <span class="blank"></span><br>
+        Neighbour to check on: <span class="blank"></span><br>
+        Where we'll go if it's too cold: <span class="blank"></span>
+      </p>
+    </section>
+  </div>
+  <footer>Planning estimates only, not an emergency service. Printed from Gridfrost.</footer>
+</body>
+</html>

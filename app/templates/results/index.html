@@ -5,6 +5,7 @@
 {% set sev = overall | severity %}
 
 <section class="section" style="padding-top:10px">
+  <div id="weather-slot" hx-get="/weather/banner" hx-trigger="load" hx-swap="innerHTML"></div>
   {% if updated %}
   <div class="notice" role="status">
     <span><b>Saved.</b> Your {{ CATEGORY_LABELS.get(updated, 'assessment') }} answers were updated and your score recalculated{% if mode == 'pending' %} — refreshing your recommendations now{% endif %}.</span>
@@ -17,6 +18,7 @@
     <span class="muted">📍 {{ household.city_region }} · {{ household | members }}</span>
   </div>
 
+  {% with rec_links = true %}{% include "partials/endurance.html" %}{% endwith %}
   <div class="dashboard">
     <article class="card frost">
       <div class="eyebrow">OVERALL READINESS</div>
@@ -28,6 +30,7 @@
       <div class="actions">
         {% if gap_count %}<a href="#plan" class="btn">See what to buy ↓</a>{% endif %}
         <a href="/assessment/{{ assessment.id }}/edit/1" class="btn outline">Edit answers</a>
+        <a href="/results/{{ assessment.id }}/print" class="btn outline">Printable plan</a>
         <form method="POST" action="/assessment/start" class="inline-form"
               onsubmit="return confirm('Start a brand-new assessment? Your current answers will be pre-filled.');">
           <button type="submit" class="btn outline">Re-take</button>

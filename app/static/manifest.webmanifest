@@ -1,0 +1,11 @@
+{
+  "name": "Gridfrost — ice storm readiness",
+  "short_name": "Gridfrost",
+  "start_url": "/dashboard/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#080f1b",
+  "theme_color": "#080f1b",
+  "icons": [{ "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }],
+  "shortcuts": [{ "name": "Outage mode", "url": "/outage/" }]
+}

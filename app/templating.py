@@ -11,6 +11,8 @@ from app.assessment_config.questions import (
     OPTION_LABELS,
 )
 
+from app.services.endurance import CAP_HOURS, TARGET_HOURS, format_duration
+
 templates = Jinja2Templates(directory="app/templates")
 
 
@@ -62,7 +64,10 @@ templates.env.globals.update(
     CATEGORY_TIPS=CATEGORY_TIPS,
     OPTION_LABELS=OPTION_LABELS,
     SEVERITY_TEXT=SEVERITY_TEXT,
+    TARGET_HOURS=TARGET_HOURS,
+    CAP_HOURS=CAP_HOURS,
 )
+templates.env.filters["duration"] = format_duration
 templates.env.filters["severity"] = severity_for
 templates.env.filters["members"] = members
 templates.env.filters["num"] = num

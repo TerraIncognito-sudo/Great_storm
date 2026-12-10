@@ -166,7 +166,7 @@ small, .small { color: var(--muted); font-size: 13px; }
 
 /* ── Forms ────────────────────────────────────────────────────────────────── */
 input { accent-color: #a5eaff; }
-input[type=number], input[type=text], input[type=date], select {
+input[type=number], input[type=text], input[type=date], input[type=tel], input[type=datetime-local], textarea, select {
   background: #091522; color: var(--white); border: 1px solid var(--line); border-radius: 5px;
   padding: 10px; width: 100%; font: inherit; color-scheme: dark;
 }
@@ -298,4 +298,90 @@ label.check:hover { color: var(--ice); }
   .score { font-size: 52px; }
   .rec-grid { grid-template-columns: 1fr; }
   .fields { grid-template-columns: 1fr; }
+}
+
+/* ── Endurance: hours you can last ───────────────────────────────── */
+.critical-text { color: var(--critical) !important; }
+.warning-text { color: var(--warning) !important; }
+.good-text { color: var(--good) !important; }
+.endurance { margin-bottom: 16px; }
+.endurance-head { display: grid; grid-template-columns: 1fr 1.2fr; gap: 24px; align-items: start; }
+.endurance-head p { margin: 4px 0 0; }
+.endurance-verdict p { margin: 12px 0 8px; color: var(--soft); }
+.eb-list { margin-top: 22px; display: grid; gap: 12px; position: relative; }
+.eb-row { display: grid; grid-template-columns: 86px 1fr 92px; gap: 4px 14px; align-items: center; }
+.eb-label { font-weight: 800; }
+.eb-label a { color: var(--ice); text-decoration: underline dotted; text-underline-offset: 3px; }
+.eb-track { position: relative; height: 10px; background: #263c50; border-radius: 10px; }
+.eb-fill { height: 100%; border-radius: 10px; background: var(--ice); min-width: 4px; }
+.eb-fill.critical { background: var(--critical); }
+.eb-fill.warning { background: var(--warning); }
+.eb-fill.good { background: var(--good); }
+.eb-goal { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--white); opacity: .75; }
+.eb-value { font-weight: 800; text-align: right; font-size: 14px; }
+.eb-note { grid-column: 2 / 4; color: var(--muted); font-size: 12.5px; }
+.eb-scale { position: relative; height: 16px; margin-left: 100px; margin-right: 106px; font-size: 11px; color: var(--muted); }
+.eb-scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.eb-scale span:nth-child(2) { left: 0; transform: none; }
+.eb-scale span:last-child { transform: translateX(-100%); }
+.rec-hours { margin-top: 6px; }
+@media (max-width: 760px) {
+  .endurance-head { grid-template-columns: 1fr; gap: 6px; }
+  .eb-row { grid-template-columns: 70px 1fr 74px; gap: 4px 10px; }
+  .eb-scale { margin-left: 80px; margin-right: 84px; }
+}
+.endurance .score { font-size: 52px; }
+
+/* ── Weather alert banner ────────────────────────────────────────── */
+#weather-slot:empty { display: none; }
+.alert-banner { display: flex; gap: 16px; border: 1px solid #ffaa0066; border-left: 4px solid var(--warning); background: linear-gradient(135deg, #2a1f0c, #121c28 60%); border-radius: 9px; padding: 18px 22px; margin: 0 0 18px; }
+.alert-banner.severe { border-color: #ff444466; border-left-color: var(--critical); background: linear-gradient(135deg, #2d1216, #121c28 60%); }
+.alert-icon { font-size: 30px; color: var(--warning); line-height: 1; }
+.alert-banner.severe .alert-icon { color: var(--critical); }
+.alert-banner h3 { margin: 4px 0 6px; font-size: 22px; }
+.alert-banner h3 small { font-size: 14px; color: var(--muted); font-weight: 600; }
+.alert-banner p { margin: 0 0 6px; color: var(--soft); }
+.alert-gaps { margin: 6px 0 12px; padding-left: 20px; color: var(--soft); }
+.alert-gaps li { margin: 3px 0; }
+.alert-gaps a { color: var(--white); }
+.alert-banner .actions { margin-top: 8px; align-items: center; }
+.weather-line { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+
+/* ── Outage mode ─────────────────────────────────────────────────── */
+.outage-grid { display: grid; grid-template-columns: 1fr 1.3fr; gap: 16px; align-items: start; }
+.clock-card .btn.block { margin-top: 10px; }
+.earlier { margin-top: 14px; color: var(--muted); }
+.earlier summary { cursor: pointer; }
+.earlier label { margin: 10px 0; }
+.clock-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
+.clock-stats div { border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px; }
+.clock-stats span { display: block; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); }
+.clock-stats b { font-size: 15px; }
+.situation { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 14px; margin: 10px 0; }
+.situation label { font-size: 13px; color: var(--soft); }
+.situation label[hidden] { display: none; }
+.offline-note { font-size: 13px; }
+.timeline { list-style: none; margin: 16px 0 0; padding: 0; border-left: 2px solid var(--line); }
+.tl-item { display: grid; grid-template-columns: 150px 1fr; gap: 16px; padding: 12px 0 12px 22px; position: relative; }
+.tl-item::before { content: ""; position: absolute; left: -7px; top: 18px; width: 12px; height: 12px; border-radius: 50%; background: var(--ice); border: 2px solid var(--bg); }
+.tl-item.danger::before { background: var(--critical); }
+.tl-item.info::before { background: var(--good); }
+.tl-item.past { opacity: .5; }
+.tl-item.past::before { background: var(--muted); }
+.tl-when b { display: block; color: var(--white); }
+.tl-when small { color: var(--muted); }
+.tl-item.danger .tl-when b { color: #ff8a8a; }
+.tl-what h3 { margin: 0 0 4px; font-size: 17px; }
+.tl-what p { margin: 0; color: var(--soft); }
+.danger-card { border-color: #ff444455; background: linear-gradient(145deg, #2a1418, #0c1623); }
+.danger-card .symbol { color: var(--critical); }
+ul.tight { padding-left: 18px; margin: 8px 0; color: var(--soft); }
+ul.tight li { margin: 6px 0; }
+.checklist label.check { padding: 10px 0; align-items: flex-start; }
+.checklist label.check input { margin-top: 3px; }
+.checklist label.check:has(input:checked) span { text-decoration: line-through; color: var(--muted); }
+@media (max-width: 900px) {
+  .outage-grid { grid-template-columns: 1fr; }
+  .tl-item { grid-template-columns: 1fr; gap: 2px; }
+  .situation { grid-template-columns: 1fr; }
 }

@@ -96,3 +96,16 @@ def _no_live_api_keys(monkeypatch):
 
     monkeypatch.setattr(settings, "openrouter_api_key", "")
     monkeypatch.setattr(settings, "tavily_api_key", "")
+
+
+@pytest.fixture(autouse=True)
+def _no_live_weather(monkeypatch):
+    """Tests must never call Environment Canada; individual tests patch in their own data."""
+    import app.routers.outage as outage_router
+    from app.config import settings
+
+    async def _none(_city_region):
+        return None
+
+    monkeypatch.setattr(settings, "demo_weather_alert", False)
+    monkeypatch.setattr(outage_router, "get_local_weather", _none)

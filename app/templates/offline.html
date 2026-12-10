@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Offline{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="eyebrow">NO CONNECTION</div>
+  <h2>You're offline. <span>Your plan isn't.</span></h2>
+  <p>This page hasn't been saved on this device yet, but these have, if you've opened them before:</p>
+  <div class="actions">
+    <a class="btn" href="/outage/">⚡ Outage mode</a>
+    <a class="btn outline" href="/dashboard/">My readiness</a>
+  </div>
+  <ul class="tight" id="saved-list"></ul>
+  <div class="card danger-card" style="margin-top:20px">
+    <h3>Carbon monoxide</h3>
+    <p>Never run a generator, BBQ, camp stove or outdoor heater inside — including the garage. Headache, dizziness, nausea or confusion: get everyone outside and call 911.</p>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+caches.keys().then(keys => Promise.all(keys.map(k => caches.open(k).then(c => c.keys())))).then(lists => {
+  const list = document.getElementById('saved-list');
+  const names = { '/outage/': 'Outage mode', '/dashboard/': 'My readiness' };
+  lists.flat().map(r => new URL(r.url).pathname).filter(p => /^\/(outage|dashboard|results)\//.test(p)).forEach(p => {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = p; a.className = 'link';
+    a.textContent = names[p] || (p.endsWith('/print') ? 'Printable plan' : 'Readiness report') + ' (' + p + ')';
+    li.appendChild(a); list.appendChild(li);
+  });
+});
+</script>
+{% endblock %}

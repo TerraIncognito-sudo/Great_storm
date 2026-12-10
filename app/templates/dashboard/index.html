@@ -4,6 +4,8 @@
 {% set overall = latest_assessment.overall_score if latest_assessment else None %}
 {% set sev = overall | severity %}
 
+<div id="weather-slot" hx-get="/weather/banner" hx-trigger="load" hx-swap="innerHTML"></div>
+
 {% if in_progress %}
 <div class="notice warning">
   <span><b>Assessment in progress</b> — {{ progress_steps }} of {{ total_steps }} steps answered. Pick up where you left off.</span>
@@ -45,6 +47,7 @@
     <a class="link" href="/households/{{ household.id }}/edit">{{ household | members }} · {{ household.city_region }} — edit</a>
   </div>
 
+  {% if endurance %}{% include "partials/endurance.html" %}{% endif %}
   <div class="dashboard">
     <article class="card frost">
       <div class="eyebrow">OVERALL READINESS</div>
@@ -58,6 +61,7 @@
         <small>Assessed {{ latest_assessment.completed_at.strftime('%b %-d, %Y') if latest_assessment.completed_at else '' }}. Water, heat and medications count double.</small>
         <div class="actions">
           <a href="/results/{{ latest_assessment.id }}" class="btn">See my plan →</a>
+          <a href="/results/{{ latest_assessment.id }}/print" class="btn outline">Print</a>
           {% if not in_progress %}
           <form method="POST" action="/assessment/start" class="inline-form">
             <button type="submit" class="btn outline">Re-take assessment</button>

@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block title %}Outage mode{% endblock %}
+{% block content %}
+<section class="section" style="padding-top:10px">
+  <div class="eyebrow">OUTAGE MODE · {{ household.display_name | upper }}</div>
+  <div class="section-head">
+    <h2 id="outage-title">Power's out? <span>Start the clock.</span></h2>
+    <span class="muted offline-note" id="offline-note">✓ Saved on this device — works without internet once opened</span>
+  </div>
+
+  {% if weather and weather.top_warning %}
+  <div class="notice warning"><span><b>{{ weather.top_warning.title }}</b> for {{ weather.city }} (Environment Canada{% if weather.top_warning.demo %}, demo{% endif %}).</span>
+    {% if weather.top_warning.url %}<a class="link" href="{{ weather.top_warning.url }}" target="_blank" rel="noopener">Details ↗</a>{% endif %}</div>
+  {% endif %}
+  {% if not latest_assessment %}
+  <div class="notice"><span>Finish your assessment and this page fills in your water, food, heat and backup power automatically. For now it uses typical values.</span><a class="btn sm" href="/assessment/resume">Assessment →</a></div>
+  {% endif %}
+
+  <div class="outage-grid">
+    <article class="card frost clock-card">
+      <div id="clock-idle">
+        <div class="eyebrow">NO OUTAGE RUNNING</div>
+        <p>Press the button when the lights go out. We'll count down to the moments that matter — food safety, a cold house, water and backup power — and tell you what to do at each one.</p>
+        <button class="btn block" id="start-now" type="button">⚡ The power just went out</button>
+        <details class="earlier">
+          <summary>It went out earlier…</summary>
+          <label>When did it go out?<input type="datetime-local" id="start-at"></label>
+          <button class="btn outline sm" id="start-earlier" type="button">Start from then</button>
+        </details>
+      </div>
+      <div id="clock-running" hidden>
+        <div class="eyebrow">POWER OUT FOR</div>
+        <div class="score" id="elapsed">0 h</div>
+        <p id="since"></p>
+        <div class="clock-stats">
+          <div><span>Indoor temp (est.)</span><b id="indoor-now">—</b></div>
+          <div><span>Next up</span><b id="next-up">—</b></div>
+        </div>
+        <button class="btn outline block" id="stop" type="button">Power's back — stop the clock</button>
+      </div>
+    </article>
+
+    <article class="card">
+      <h3>Your situation</h3>
+      <div class="fields situation">
+        <label>Outside temp (°C)<input type="number" id="outdoor" step="1" value="{{ (weather.temperature_c | round | int) if weather and weather.temperature_c is not none else -5 }}"></label>
+        <label>Inside when it went out (°C)<input type="number" id="indoor" step="1" value="20"></label>
+        <label>How well does your home hold heat?
+          <select id="insulation">
+            <option value="15">Drafty / older</option>
+            <option value="30" selected>Average</option>
+            <option value="50">Well insulated</option>
+          </select></label>
+        <label>Freezer
+          <select id="freezer"><option value="48">Full</option><option value="24">Half full or less</option></select></label>
+        <label data-show="battery">Battery load (W)<input type="number" id="load" min="1" value="100"></label>
+        <label data-show="generator">Generator fuel (L)<input type="number" id="fuel" min="0" step="1" value="20"></label>
+        <label data-show="generator">Fuel use (L/h)<input type="number" id="lph" min="0.1" step="0.1"></label>
+      </div>
+      <small>{% if weather and weather.temperature_c is not none %}Outside temperature from Environment Canada for {{ weather.city }}. {% endif %}House cooling is a rough estimate — trust a thermometer over this page.</small>
+    </article>
+  </div>
+</section>
+
+<section class="section" id="timeline-section">
+  <div class="eyebrow">WHAT HAPPENS NEXT</div>
+  <h2 id="timeline-heading">Your outage timeline</h2>
+  <ol class="timeline" id="timeline" aria-live="polite"></ol>
+</section>
+
+<section class="section">
+  <div class="grid">
+    <article class="card danger-card">
+      <div class="symbol">☠</div>
+      <h3>Carbon monoxide kills in outages</h3>
+      <ul class="tight">
+        <li>Run generators <b>outdoors only</b> — never in a garage, basement or shed, even with the door open.</li>
+        <li>Keep it well away from doors, windows and vents (6 m / 20 ft is a common guideline).</li>
+        <li>Never heat with a BBQ, camp stove, outdoor heater or gas oven.</li>
+        <li>Test your battery CO alarm now.</li>
+      </ul>
+      <p><b>Headache, dizziness, nausea or confusion?</b> Get everyone outside, then call 911.</p>
+    </article>
+    <article class="card" id="medical-card">
+      <div class="symbol">⬡</div>
+      <h3>Medical needs</h3>
+      <ul class="tight">
+        {% if profile.medical_device %}<li><b>Your powered medical device</b> is on the timeline above. If it's essential, move to a place with power <i>before</i> the battery runs out.</li>{% endif %}
+        <li>Ask your utility whether it keeps a priority list for customers who depend on medical equipment.</li>
+        <li>Medication that needs a fridge: check the label or ask a pharmacist how long it keeps at room temperature. Never let it freeze.</li>
+        <li>Life-threatening emergency: call 911.</li>
+      </ul>
+    </article>
+    <article class="card">
+      <div class="symbol">◉</div>
+      <h3>Numbers &amp; notes</h3>
+      <p><b>911</b> — emergencies<br><b>211</b> — warming centres &amp; local help (most of Canada)</p>
+      <label>Your utility's outage line<input type="tel" id="utility" placeholder="e.g. from your bill"></label>
+      <label>Notes<textarea id="notes" rows="3" placeholder="Neighbours to check on, where you'll go if it gets too cold…"></textarea></label>
+      <small>Saved on this device only.</small>
+    </article>
+  </div>
+</section>
+
+<section class="section">
+  <div class="eyebrow">CHECKLIST</div>
+  <h2>Do these as the hours pass</h2>
+  <div class="grid checklist">
+    {% set phases = [
+      ('First hour', [
+        'Note the time — and start the clock above',
+        'Report the outage to your utility (don\'t assume someone else did)',
+        'Keep the fridge and freezer closed',
+        'Unplug electronics so a power surge can\'t damage them when it comes back',
+        'Turn on a battery or crank radio for updates' if profile.radio else 'Find a way to get updates — a car radio works',
+        'Switch phones to low-power mode',
+        'Check on older or isolated neighbours',
+      ]),
+      ('Hours 2 – 12', [
+        'Gather everyone in one room; close doors to unused rooms',
+        'Layer clothing and use blankets before you feel cold',
+        'Cover windows with blankets or curtains at night',
+        'Start the generator outdoors only, if you have one' if profile.generator_w else 'Charge phones from a car — outdoors, never in a closed garage',
+        'Eat refrigerated food first, then freezer food, then shelf-stable',
+        'Use only stored water if your well pump is off' if profile.well and not profile.well_backup else 'Fill containers with tap water while there\'s still pressure',
+      ]),
+      ('Day 2 and beyond', [
+        'Throw out fridge food that was above 4 °C for more than 2 hours',
+        'If the house nears 4 °C, shut off the main water and drain the taps',
+        'Go to a warming centre if it\'s below 10 °C with infants, older adults or anyone unwell',
+        'Refuel generators only when they are off and cool',
+        'Watch for downed lines and ice falling from trees and roofs',
+        'Keep checking on neighbours',
+      ]),
+    ] %}
+    {% for title, items in phases %}
+    <article class="card">
+      <h3>{{ title }}</h3>
+      {% set outer = loop.index %}
+      {% for item in items %}
+      <label class="check"><input type="checkbox" data-check="p{{ outer }}-{{ loop.index }}"><span>{{ item }}</span></label>
+      {% endfor %}
+    </article>
+    {% endfor %}
+  </div>
+  <p class="actions">
+    {% if latest_assessment %}<a class="btn outline" href="/results/{{ latest_assessment.id }}/print">Printable plan</a>{% endif %}
+    <button class="btn outline" type="button" id="reset-checks">Clear checklist</button>
+  </p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script id="profile" type="application/json">{{ profile | tojson }}</script>
+<script src="/static/outage.js" defer></script>
+{% endblock %}

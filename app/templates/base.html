@@ -6,6 +6,8 @@
   <title>{% block title %}Gridfrost{% endblock %} — Gridfrost</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>❄</text></svg>" />
   <link rel="stylesheet" href="/static/gridfrost.css" />
+  <link rel="manifest" href="/static/manifest.webmanifest" />
+  <meta name="theme-color" content="#080f1b" />
   <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}' />
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% block extra_head %}{% endblock %}
@@ -20,7 +22,7 @@
       <a href="/dashboard/" {% if path.startswith('/dashboard') %}aria-current="page"{% endif %}>My readiness</a>
       <a href="/assessment/resume" {% if path.startswith('/assessment') %}aria-current="page"{% endif %}>Assessment</a>
       <a href="/dashboard/#tools">Planning tools</a>
-      <a href="/dashboard/#guide">Outage guide</a>
+      <a href="/outage/" class="nav-outage" {% if path.startswith('/outage') %}aria-current="page"{% endif %}>⚡ Outage mode</a>
     </nav>
     <div class="header-actions">
       <div class="household-chip">Household<b>{{ request.session.get("household_name", "Household") }}</b></div>
@@ -42,8 +44,17 @@
   </main>
 
   <footer class="site-footer">
-    GRIDFROST / Preparedness prototype · No live weather or outage data · Not an emergency service. · AI-generated illustrative storm imagery.
+    GRIDFROST / Preparedness prototype · Weather warnings from Environment and Climate Change Canada · Not an emergency service — in an emergency call 911. · AI-generated illustrative storm imagery.
   </footer>
   {% block scripts %}{% endblock %}
+  <script>
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  // If a boosted (htmx) request fails because we're offline, fall back to a normal page load
+  // so the service worker can serve the saved copy.
+  document.addEventListener('htmx:sendError', e => {
+    const path = e.detail.pathInfo && e.detail.pathInfo.requestPath;
+    if (path && e.detail.requestConfig && e.detail.requestConfig.verb === 'get') location.href = path;
+  });
+  </script>
 </body>
 </html>

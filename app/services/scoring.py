@@ -187,16 +187,37 @@ def _score_first_aid(answers: dict[str, Any]) -> tuple[float, str | None]:
     return score, gap
 
 
+def has_medical_device_backup(answers: dict[str, Any]) -> bool:
+    t = SCORING_THRESHOLDS["medical_device"]
+    return (
+        _parse_float(answers.get("power_battery_wh", 0)) >= t["min_wh_battery"]
+        or _parse_float(answers.get("power_generator_watts", 0)) >= t["min_w_generator"]
+    )
+
+
 def _score_medications(answers: dict[str, Any]) -> tuple[float, str | None]:
     t = SCORING_THRESHOLDS["medications"]
+    dt = SCORING_THRESHOLDS["medical_device"]
     required = _parse_bool(answers.get("medications_required", False))
-    if not required:
-        return 100.0, None
-    days = _parse_float(answers.get("medications_days_supply", 0))
-    score = min(100.0, (days / t["target_days"]) * 100.0) if t["target_days"] > 0 else 0.0
+    device = _parse_bool(answers.get("medications_power_device", False))
+    score = 100.0
+    parts = []
+    if required:
+        days = _parse_float(answers.get("medications_days_supply", 0))
+        score = min(100.0, (days / t["target_days"]) * 100.0) if t["target_days"] > 0 else 0.0
+        if score < 100:
+            parts.append(f"Increase medication supply to {t['target_days']} days on hand")
+    if device and not has_medical_device_backup(answers):
+        # A powered medical device with no backup is a life-safety gap on its own.
+        score = min(score, float(dt["no_backup_max_score"]))
+        parts.append(
+            f"get backup power for the medical device (a {dt['min_wh_battery']} Wh+ "
+            f"power station or a generator)"
+        )
     gap = None
-    if score < 100:
-        gap = f"Increase medication supply to {t['target_days']} days on hand"
+    if parts:
+        gap = " and ".join(parts)
+        gap = gap[0].upper() + gap[1:]
     return score, gap
 
 

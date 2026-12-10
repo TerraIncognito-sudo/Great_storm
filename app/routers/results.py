@@ -15,6 +15,7 @@ from app.models.score import CategoryScore
 from app.schemas.assessment import CategoryScoreResult
 from app.schemas.households import HouseholdSchema
 from app.schemas.recommendations import RecommendationItem, RetailerLink
+from app.services.endurance import Endurance, estimate_endurance
 from app.services.recommendations import (
     RecommendationGenerationError,
     fallback_recommendations,
@@ -178,8 +179,17 @@ def _parse_budget(raw: object) -> float | None:
     return max(0.0, value)
 
 
+async def endurance_for(assessment: Assessment, db: AsyncSession) -> Endurance:
+    from app.routers.assessment import _answers
+
+    household = await db.get(Household, assessment.household_id)
+    return estimate_endurance(await _answers(assessment.id, db), household)
+
+
 async def _rec_context(assessment_id: int, db: AsyncSession, budget: float | None) -> dict:
     scores = await _scores(assessment_id, db)
+    assessment = await db.get(Assessment, assessment_id)
+    endurance = await endurance_for(assessment, db) if assessment else None
     recs = await _recs(assessment_id, db)
     has_gaps = any(s.severity in ("critical", "warning") for s in scores)
     status = _generation_status.get(assessment_id) or (
@@ -221,6 +231,8 @@ async def _rec_context(assessment_id: int, db: AsyncSession, budget: float | Non
         "llm_warning": mode == "fallback",
         "llm_error": _generation_errors.get(assessment_id),
         "tavily_notice": mode == "ai" and bool(items) and not any(i.retailer_links for i in items),
+        "endurance": endurance,
+        "factor_by_cat": {f.key: f for f in endurance.factors} if endurance else {},
         "plan_count": len(plan),
         "plan_cost": sum(i.estimated_price_low for i in plan),
         "plan_gain": sum(i.impact_score_delta for i in plan),
@@ -254,6 +266,30 @@ async def results_page(
             "gap_count": sum(1 for s in scores if s.severity != "good"),
             "updated": request.query_params.get("updated"),
             **await _rec_context(assessment_id, db, None),
+        },
+    )
+
+
+@router.get("/{assessment_id}/print", response_class=HTMLResponse)
+async def printable_plan(assessment_id: int, request: Request, db: AsyncSession = Depends(get_db)):
+    """One-page plan to print and stick on the fridge — useful when the phone is dead."""
+    assessment, household = await _load_assessment(request, assessment_id, db)
+    if assessment is None:
+        return RedirectResponse("/dashboard/", status_code=303)
+    context = await _rec_context(assessment_id, db, None)
+    from app.routers.assessment import _answers
+    from app.routers.outage import outage_profile
+
+    return templates.TemplateResponse(
+        request,
+        "results/print.html",
+        {
+            "assessment": assessment,
+            "household": household,
+            "scores": await _scores(assessment_id, db),
+            "plan": [i for i in context["recommendations"] if i.in_plan],
+            "profile": outage_profile(await _answers(assessment_id, db), household),
+            **context,
         },
     )
 

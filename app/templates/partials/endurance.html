@@ -1,0 +1,42 @@
+{# Expects: endurance, household. Optional: rec_links (link factor rows to #rec-<category>). #}
+{% set e = endurance %}
+{% set scale = 168 %}
+{% set verdict = 'good' if e.meets_goal else ('warning' if e.hours >= 24 else 'critical') %}
+<article class="card endurance" id="endurance">
+  <div class="endurance-head">
+    <div>
+      <div class="eyebrow">IF THE POWER WENT OUT RIGHT NOW</div>
+      <div class="score {{ verdict }}-text">{{ e.hours | duration }}</div>
+      <p>is about how long {{ household.display_name }} could manage at home before something essential runs out.</p>
+    </div>
+    <div class="endurance-verdict">
+      {% if e.meets_goal %}
+        <span class="chip good">Meets the {{ TARGET_HOURS }}-hour goal</span>
+      {% else %}
+        <span class="chip {{ verdict }}">{{ e.shortfall | duration }} short of {{ TARGET_HOURS }} hours</span>
+      {% endif %}
+      {% if e.bottleneck %}
+        <p><b>{{ e.bottleneck.label }} runs out first.</b>
+        {% if e.next_limit %}Fix it and you'd last about {{ e.next_limit.hours | duration }}, when {{ e.next_limit.label | lower }} runs out.
+        {% else %}Fix it and you're covered for 2+ weeks.{% endif %}</p>
+      {% endif %}
+      <small>Public Safety Canada asks every household to be ready for at least {{ TARGET_HOURS }} hours. Ice-storm outages often last longer.</small>
+    </div>
+  </div>
+  <div class="eb-list" role="list">
+    {% for f in e.factors %}
+      {% set w = [100, (f.hours / scale * 100)] | min %}
+      {% set fs = 'good' if f.hours >= TARGET_HOURS else ('warning' if f.hours >= 24 else 'critical') %}
+      <div class="eb-row" role="listitem">
+        <span class="eb-label">{% if rec_links and fs != 'good' %}<a href="#rec-{{ f.key }}" data-rec-link="rec-{{ f.key }}">{{ f.label }}</a>{% else %}{{ f.label }}{% endif %}</span>
+        <div class="eb-track" aria-hidden="true">
+          <div class="eb-fill {{ fs }}" style="width:{{ w | round(1) }}%"></div>
+          <div class="eb-goal" style="left:{{ (TARGET_HOURS / scale * 100) | round(1) }}%"></div>
+        </div>
+        <span class="eb-value {{ fs }}-text">{{ f.hours | duration }}</span>
+        <small class="eb-note">{{ f.note }}</small>
+      </div>
+    {% endfor %}
+    <div class="eb-scale" aria-hidden="true"><span></span><span>0</span><span style="left:{{ (TARGET_HOURS / scale * 100) | round(1) }}%">72 h goal</span><span style="left:100%">7 days+</span></div>
+  </div>
+</article>
