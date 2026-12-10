@@ -128,3 +128,63 @@ def test_normalize_ranks_groups_by_category_and_renumbers_priority():
         ("food", 2, 2),
     ]
     assert result[1].product_name == "F1"
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.anyio
+async def test_generated_items_get_store_links_and_hours(db_session):
+    from unittest.mock import AsyncMock, patch
+
+    from app.schemas.assessment import CategoryScoreResult
+    from app.schemas.recommendations import LLMRecommendationResponse, RecommendationItem
+    from app.services.recommendations import generate_recommendations
+    from types import SimpleNamespace
+
+    llm = LLMRecommendationResponse(recommendations=[
+        RecommendationItem(category="water", product_name="3 × Reliance Aqua-Tainer 26 L", description="d",
+                           estimated_price_low=75, estimated_price_high=95, impact_score_delta=60,
+                           hours_added=60, priority=1, rank=1, search_query="Aqua-Tainer 26 L",
+                           stores=["canadian_tire", "walmart"]),
+    ])
+    hh = SimpleNamespace(display_name="X", city_region="Ottawa, ON", adults=2, children=0, pets=0)
+    gaps = [CategoryScoreResult(category="water", score=10, severity="critical", gap_summary="g")]
+    with patch("app.services.recommendations.get_openrouter_client"), \
+         patch("app.services.recommendations.chat_completion", new=AsyncMock(return_value=llm)):
+        items = await generate_recommendations(1, hh, gaps, db_session, answers={})
+    assert [link.title for link in items[0].retailer_links] == ["Canadian Tire", "Walmart"]
+    assert items[0].hours_added == 60
+
+
+def _cs(category, score):
+    from app.schemas.assessment import CategoryScoreResult
+
+    sev = "critical" if score < 40 else "warning" if score < 70 else "good"
+    return CategoryScoreResult(category=category, score=score, severity=sev, gap_summary=None)
+
+
+def _rec(category, delta):
+    return RecommendationItem(category=category, product_name="x", description="d",
+                              estimated_price_low=10, estimated_price_high=20,
+                              impact_score_delta=delta, priority=1)
+
+
+def test_score_impact_shows_category_and_overall_before_after():
+    from app.services.recommendations import add_score_impact
+
+    # water counts double: overall = (20*2 + 100) / 3 = 46.7 -> 47
+    scores = [_cs("water", 20), _cs("food", 100)]
+    [item] = add_score_impact([_rec("water", 60)], scores)
+    assert (item.score_before, item.score_after) == (20, 80)
+    assert item.overall_before == 47
+    assert item.overall_after == 87  # (80*2 + 100) / 3 = 86.7
+
+
+def test_score_impact_caps_at_100_so_full_fixes_match():
+    from app.services.recommendations import add_score_impact
+
+    scores = [_cs("water", 20), _cs("food", 100)]
+    a, b = add_score_impact([_rec("water", 80), _rec("water", 95)], scores)
+    assert a.score_after == b.score_after == 100
+    assert a.overall_after == b.overall_after == 100

@@ -54,7 +54,8 @@ CATEGORY_TIPS: dict[str, str] = {
     "food": "Pick shelf-stable food that needs little or no cooking. A camp stove or BBQ "
     "must only ever be used outdoors.",
     "power": "Even a small power station keeps phones, lights and a CPAP running. "
-    "Generators must run outdoors, far from windows and doors.",
+    "A generator is only as good as its fuel: plan for at least a day of runtime. "
+    "Natural gas keeps flowing in a power outage. Generators must run outdoors.",
     "heat": "Ice storms often bring several days of cold. A wood stove or gas fireplace works "
     "without power; a pellet stove or furnace only works if your generator or battery can run it.",
     "communication": "Cell networks can be overloaded or down. A battery or hand-crank radio "
@@ -73,6 +74,11 @@ OPTION_LABELS: dict[str, str] = {
     "filter_straw": "Filter straw",
     "pump_filter": "Pump or gravity filter",
     "tablets": "Purification tablets",
+    "gasoline": "Gasoline",
+    "diesel": "Diesel",
+    "propane": "Propane (tanks)",
+    "dual_fuel": "Dual fuel — gasoline and propane",
+    "natural_gas": "Natural gas (connected to the house gas line)",
 }
 
 QUESTIONS: dict[str, list[dict]] = {
@@ -143,6 +149,40 @@ QUESTIONS: dict[str, list[dict]] = {
             "max": 50000,
             "unit": "watts",
             "default": 0,
+        },
+        {
+            "key": "power_generator_fuel",
+            "label": "What fuel does your generator run on?",
+            "input_type": "select",
+            "options": ["gasoline", "diesel", "propane", "dual_fuel", "natural_gas"],
+            "show_if": "power_generator_watts>0",
+            "default": "gasoline",
+        },
+        {
+            "key": "power_fuel_litres",
+            "label": "Gasoline or diesel stored for the generator",
+            "input_type": "number",
+            "min": 0,
+            "max": 2000,
+            "unit": "litres",
+            "show_if": "power_generator_fuel=gasoline|diesel|dual_fuel",
+            "default": 0,
+        },
+        {
+            "key": "power_propane_tanks",
+            "label": "Full 20 lb (9 kg) propane tanks on hand (count a 100 lb tank as 5)",
+            "input_type": "number",
+            "min": 0,
+            "max": 200,
+            "unit": "tanks",
+            "show_if": "power_generator_fuel=propane|dual_fuel",
+            "default": 0,
+        },
+        {
+            "key": "power_natural_gas_line",
+            "label": "Our home has a natural gas line",
+            "input_type": "checkbox",
+            "default": False,
         },
         {
             "key": "power_solar_panels",
@@ -293,6 +333,15 @@ SCORING_THRESHOLDS: dict[str, dict] = {
         "min_wh_battery": 500,
         "min_w_generator": 500,
         "no_backup_max_score": 30,
+    },
+    # Fuel burned by a portable generator running steadily at about half load, per kW of
+    # its rated output. Natural gas from the utility line keeps flowing in a power outage.
+    "generator_fuel": {
+        "gasoline_l_per_kw_h": 0.5,
+        "diesel_l_per_kw_h": 0.35,
+        "propane_lb_per_kw_h": 0.55,
+        "propane_tank_lb": 20,
+        "target_hours": 24,
     },
     "food": {
         "target_days": 14,

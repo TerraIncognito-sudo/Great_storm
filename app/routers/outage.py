@@ -13,7 +13,7 @@ from app.database import get_db
 from app.models.score import CategoryScore
 from app.routers.assessment import _answers, _current_household, _latest_complete
 from app.services.endurance import estimate_endurance
-from app.services.scoring import _parse_bool, _parse_float
+from app.services.scoring import _parse_bool, _parse_float, generator_fuel
 from app.services.weather import get_local_weather
 from app.templating import templates
 
@@ -33,7 +33,11 @@ def outage_profile(answers: dict, household) -> dict:
         "heat_independent": _parse_bool(answers.get("heat_grid_independent")),
         "heat_powered": _parse_bool(answers.get("heat_powered_source")),
         "battery_wh": _parse_float(answers.get("power_battery_wh")),
+        "solar": _parse_bool(answers.get("power_solar_panels")),
         "generator_w": _parse_float(answers.get("power_generator_watts")),
+        "generator_fuel": generator_fuel(answers),
+        "fuel_litres": _parse_float(answers.get("power_fuel_litres")),
+        "propane_tanks": _parse_float(answers.get("power_propane_tanks")),
         "medical_device": _parse_bool(answers.get("medications_power_device")),
         "radio": _parse_bool(answers.get("comm_battery_radio")),
         "assessed": bool(answers),

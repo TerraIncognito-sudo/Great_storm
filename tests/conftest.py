@@ -91,11 +91,10 @@ def sample_household_schema():
 
 @pytest.fixture(autouse=True)
 def _no_live_api_keys(monkeypatch):
-    """Tests must never call OpenRouter or Tavily with the developer's real .env keys."""
+    """Tests must never call OpenRouter with the developer's real .env key."""
     from app.config import settings
 
     monkeypatch.setattr(settings, "openrouter_api_key", "")
-    monkeypatch.setattr(settings, "tavily_api_key", "")
 
 
 @pytest.fixture(autouse=True)

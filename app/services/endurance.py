@@ -11,7 +11,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.assessment_config.questions import SCORING_THRESHOLDS
-from app.services.scoring import _parse_bool, _parse_float, can_power_heat
+from app.services.scoring import (
+    _parse_bool,
+    _parse_float,
+    can_power_heat,
+    generator_fuel,
+    generator_runtime_hours,
+)
 
 # Public Safety Canada: be ready to take care of yourself for at least 72 hours.
 TARGET_HOURS = 72
@@ -21,6 +27,7 @@ CAP_HOURS = 14 * 24
 USABLE_BATTERY = 0.85
 POWERED_HEAT_WATTS = 300  # pellet stove / furnace blower, averaged over its cycle
 MEDICAL_DEVICE_WATTS = 60  # CPAP or similar, averaged
+WELL_PUMP_AVG_WATTS = 65  # ~1 kW pump running ~1.5 h a day
 MEDICAL_DEVICE_GENERATOR_W = SCORING_THRESHOLDS["medical_device"]["min_w_generator"]
 
 # Rough time until an unheated home in freezing weather is no longer safe to stay in.
@@ -70,15 +77,52 @@ def _people(household: Any) -> float:
     return max(1.0, household.adults + household.children + household.pets * 0.5)
 
 
+def _generator_hours(answers: dict[str, Any]) -> float:
+    return min(float(CAP_HOURS), generator_runtime_hours(answers))
+
+
+def _generator_note(answers: dict[str, Any]) -> str:
+    if generator_fuel(answers) == "natural_gas":
+        return "your natural-gas generator, which runs as long as the gas keeps flowing"
+    hours = generator_runtime_hours(answers)
+    if hours <= 0:
+        return "your generator — but you have no fuel stored for it"
+    return f"your generator for about {hours:.0f} hours on the fuel you have"
+
+
 def _water(answers: dict[str, Any], household: Any) -> Factor:
     per_day = SCORING_THRESHOLDS["water"]["litres_per_person_per_day"] * _people(household)
-    if _parse_bool(answers.get("water_well")) and _parse_bool(answers.get("water_well_backup")):
-        return Factor("water", "Water", CAP_HOURS, "Your well pump runs on backup power.")
     litres = _parse_float(answers.get("water_litres_stored"))
+    stored_hours = litres / per_day * 24
+    then_stored = f", then {litres:g} L stored." if litres else "."
+
+    if _parse_bool(answers.get("water_well")) and _parse_bool(answers.get("water_well_backup")):
+        if _parse_bool(answers.get("power_solar_panels")):
+            return Factor("water", "Water", CAP_HOURS, "Your well pump runs on solar backup.")
+        if _parse_float(answers.get("power_generator_watts")) > 0:
+            return Factor(
+                "water",
+                "Water",
+                _cap(_generator_hours(answers) + stored_hours),
+                f"Your well pump runs on {_generator_note(answers)}{then_stored}",
+            )
+        battery_hours = (
+            _parse_float(answers.get("power_battery_wh")) * USABLE_BATTERY / WELL_PUMP_AVG_WATTS
+        )
+        if battery_hours <= 0:
+            # They told us the pump has backup, but not on equipment we asked about.
+            return Factor("water", "Water", CAP_HOURS, "Your well pump has backup power.")
+        return Factor(
+            "water",
+            "Water",
+            _cap(battery_hours + stored_hours),
+            f"Your battery runs the well pump for about {battery_hours:.0f} hours{then_stored}",
+        )
+
     note = f"{litres:g} L stored, using {per_day:g} L a day."
     if _parse_bool(answers.get("water_well")):
         note += " Your well pump stops when the power does."
-    return Factor("water", "Water", _cap(litres / per_day * 24), note)
+    return Factor("water", "Water", _cap(stored_hours), note)
 
 
 def _food(answers: dict[str, Any]) -> Factor:
@@ -103,16 +147,16 @@ def _heat(answers: dict[str, Any]) -> Factor:
     unheated_note = f"Without heat, the house gets dangerously cold in about {unheated} hours" + (
         " even with blankets and warm clothes." if blankets and clothing else "."
     )
+    after_that = unheated_note.replace("Without heat", "After that")
 
     if _parse_bool(answers.get("heat_powered_source")) and can_power_heat(answers):
         generator_w = _parse_float(answers.get("power_generator_watts"))
         if generator_w >= SCORING_THRESHOLDS["powered_heat"]["min_w_generator"]:
-            return Factor(
-                "heat",
-                "Heat",
-                CAP_HOURS,
-                "Your generator runs your heat source — as long as you have fuel.",
-            )
+            hours = _generator_hours(answers)
+            note = f"Your heat source runs on {_generator_note(answers)}."
+            if hours < CAP_HOURS:
+                note += " " + after_that
+            return Factor("heat", "Heat", _cap(hours + unheated), note)
         battery_hours = (
             _parse_float(answers.get("power_battery_wh")) * USABLE_BATTERY / POWERED_HEAT_WATTS
         )
@@ -120,8 +164,7 @@ def _heat(answers: dict[str, Any]) -> Factor:
             "heat",
             "Heat",
             _cap(battery_hours + unheated),
-            f"Your battery runs your heat for about {battery_hours:.0f} hours. "
-            + unheated_note.replace("Without heat", "After that"),
+            f"Your battery runs your heat for about {battery_hours:.0f} hours. {after_that}",
         )
     return Factor("heat", "Heat", _cap(unheated), unheated_note)
 
@@ -138,16 +181,26 @@ def _medical(answers: dict[str, Any]) -> Factor | None:
     if device:
         generator_w = _parse_float(answers.get("power_generator_watts"))
         battery_wh = _parse_float(answers.get("power_battery_wh"))
+        battery_hours = battery_wh * USABLE_BATTERY / MEDICAL_DEVICE_WATTS
         if generator_w >= MEDICAL_DEVICE_GENERATOR_W:
-            limits.append((CAP_HOURS, "Your generator can run the medical device."))
-        else:
-            hours = battery_wh * USABLE_BATTERY / MEDICAL_DEVICE_WATTS
-            note = (
-                f"Your battery runs the medical device for about {hours:.0f} hours."
-                if hours
-                else "The medical device stops when the power goes out — there's no backup."
+            then = f", then about {battery_hours:.0f} hours on battery." if battery_hours else "."
+            limits.append(
+                (
+                    _generator_hours(answers) + battery_hours,
+                    f"The medical device runs on {_generator_note(answers)}{then}",
+                )
             )
-            limits.append((hours, note))
+        elif battery_hours:
+            limits.append(
+                (
+                    battery_hours,
+                    f"Your battery runs the medical device for about {battery_hours:.0f} hours.",
+                )
+            )
+        else:
+            limits.append(
+                (0, "The medical device stops when the power goes out — there's no backup.")
+            )
     hours, note = min(limits, key=lambda x: x[0])
     return Factor("medications", "Medical", _cap(hours), note)
 

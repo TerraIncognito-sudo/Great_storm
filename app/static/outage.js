@@ -10,12 +10,19 @@
   const people = Math.max(1, P.people + P.pets * 0.5);
   const genKw = (P.generator_w || 0) / 1000;
   if (!P.battery_wh) document.querySelectorAll('[data-show="battery"]').forEach(el => el.hidden = true);
-  if (!P.generator_w) document.querySelectorAll('[data-show="generator"]').forEach(el => el.hidden = true);
-  $('lph').value = Math.max(0.3, Math.round(genKw * 0.5 * 10) / 10 || 1);
+  // Which fuel inputs apply to this generator (natural gas needs none: it keeps flowing).
+  const fuel = P.generator_w ? P.generator_fuel : null;
+  const liquid = ['gasoline', 'diesel', 'dual_fuel'].includes(fuel);
+  const propane = ['propane', 'dual_fuel'].includes(fuel);
+  document.querySelectorAll('[data-show="liquid"]').forEach(el => el.hidden = !liquid);
+  document.querySelectorAll('[data-show="propane"]').forEach(el => el.hidden = !propane);
+  // Same half-load rates the assessment uses: gasoline 0.5, diesel 0.35 L per kW-hour.
+  $('lph').value = Math.max(0.2, Math.round(genKw * (fuel === 'diesel' ? 0.35 : 0.5) * 10) / 10);
+  const propaneLbPerHour = Math.max(0.1, genKw * 0.55);
   if (!P.assessed) { P.water_litres = 0; P.food_days = 3; }
 
   // Restore inputs the user changed earlier.
-  ['outdoor', 'indoor', 'insulation', 'freezer', 'load', 'fuel', 'lph', 'utility', 'notes'].forEach(id => {
+  ['outdoor', 'indoor', 'insulation', 'freezer', 'load', 'fuel', 'lph', 'tanks', 'utility', 'notes'].forEach(id => {
     const el = $(id);
     if (state.inputs[id] !== undefined) el.value = state.inputs[id];
     el.addEventListener('input', () => { state.inputs[id] = el.value; save(); render(); });
@@ -59,9 +66,19 @@
       const load = Math.max(1, num('load'));
       add(P.battery_wh * 0.85 / load, 'Battery power station empty', `At ${load} W. Lower the load (LED lights, phone charging) to stretch it.`);
     }
-    if (P.generator_w) {
-      const lph = Math.max(0.1, num('lph'));
-      add(num('fuel') / lph, 'Generator out of fuel', 'Turn it off and let it cool before refuelling. Store fuel away from the house.');
+    if (fuel === 'natural_gas') {
+      ev.push({ h: 0, title: 'Generator runs on natural gas', advice: 'No refuelling needed while the gas keeps flowing. Keep it outdoors and check the oil if it runs for days.', kind: 'info' });
+    } else if (fuel) {
+      let hours = 0;
+      if (liquid) hours += (num('fuel') || 0) / Math.max(0.1, num('lph'));
+      if (propane) hours += (num('tanks') || 0) * 20 / propaneLbPerHour;
+      if (P.well && P.well_backup && !P.solar) {
+        add(hours, 'Well pump stops with the generator', 'No running water from here — use stored water and save it for drinking.', 'danger');
+        add(hours + P.water_litres / (4 * people) * 24, 'Stored water runs out', `${P.water_litres} L after the pump stops, at about ${Math.round(4 * people)} L a day.`, 'danger');
+      }
+      add(hours, 'Generator out of fuel', hours
+        ? 'Turn it off and let it cool before refuelling. Run it in shifts (a few hours on, a few off) to stretch fuel.'
+        : 'You have no fuel stored for it. Get fuel early — stations need power too.', 'danger');
     }
     if (P.medical_device && P.generator_w < 500) {
       const h = (P.battery_wh || 0) * 0.85 / 60;

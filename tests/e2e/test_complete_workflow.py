@@ -65,10 +65,8 @@ async def test_first_time_user_full_workflow(client: AsyncClient, db_session: As
     """Full journey: create household → complete assessment → view results."""
     with (
         patch("app.services.recommendations.chat_completion", new_callable=AsyncMock) as mock_llm,
-        patch("app.services.recommendations.search_retailer_links", new_callable=AsyncMock) as mock_tavily,
     ):
         mock_llm.return_value = MOCK_RECS
-        mock_tavily.return_value = []
 
         # 1. Visit root — redirected to households
         response = await client.get("/", follow_redirects=False)
@@ -168,14 +166,10 @@ async def test_returning_user_resumes_wizard(client: AsyncClient, db_session: As
 
 @pytest.mark.anyio
 async def test_external_api_failure_graceful_degradation(client: AsyncClient, db_session: AsyncSession):
-    """OpenRouter and Tavily both fail — results page still renders."""
-    with (
-        patch("app.services.recommendations.get_openrouter_client") as mock_client_factory,
-        patch("app.services.recommendations.get_tavily_client") as mock_tavily_factory,
-    ):
+    """OpenRouter fails — results page still renders."""
+    with patch("app.services.recommendations.get_openrouter_client") as mock_client_factory:
         # Make OpenRouter client raise
         mock_client_factory.side_effect = RuntimeError("API unavailable")
-        mock_tavily_factory.side_effect = RuntimeError("Search unavailable")
 
         # Setup household and complete assessment
         await client.post("/households/", data={

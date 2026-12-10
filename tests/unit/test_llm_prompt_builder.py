@@ -72,3 +72,26 @@ def test_prompt_with_no_gaps_returns_string():
     prompt = build_llm_prompt(_household(), [])
     assert isinstance(prompt, str)
     assert len(prompt) > 0
+
+
+def test_prompt_describes_what_household_already_has():
+    answers = {
+        "water_well": True, "water_well_backup": False, "water_litres_stored": 20,
+        "heat_powered_source": True, "power_generator_watts": 3500,
+        "medications_power_device": True,
+    }
+    prompt = build_llm_prompt(_household(), [_gap("water"), _gap("heat")], answers)
+    assert "NO backup power for the pump" in prompt
+    assert "generator 3500 W" in prompt
+    assert "NEEDS electricity" in prompt
+    assert "powered medical device (CPAP, oxygen, etc.): YES" in prompt
+    # survival hours are included so the model can estimate hours_added
+    assert "Water: lasts" in prompt and "goal: at least 72 hours" in prompt
+
+
+def test_prompt_asks_for_specific_sized_canadian_products():
+    prompt = build_llm_prompt(_household(), [_gap("water")], {"water_litres_stored": 0})
+    assert "CAD" in prompt and "USD" not in prompt
+    assert "brand and model" in prompt
+    assert "Never recommend something they already have" in prompt
+    assert '"hours_added"' in prompt and '"stores"' in prompt

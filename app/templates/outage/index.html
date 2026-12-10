@@ -54,8 +54,9 @@
         <label>Freezer
           <select id="freezer"><option value="48">Full</option><option value="24">Half full or less</option></select></label>
         <label data-show="battery">Battery load (W)<input type="number" id="load" min="1" value="100"></label>
-        <label data-show="generator">Generator fuel (L)<input type="number" id="fuel" min="0" step="1" value="20"></label>
-        <label data-show="generator">Fuel use (L/h)<input type="number" id="lph" min="0.1" step="0.1"></label>
+        <label data-show="liquid">Generator fuel left (L)<input type="number" id="fuel" min="0" step="1" value="{{ profile.fuel_litres | num or 0 }}"></label>
+        <label data-show="liquid">Fuel use (L/h)<input type="number" id="lph" min="0.1" step="0.1"></label>
+        <label data-show="propane">Full 20 lb propane tanks<input type="number" id="tanks" min="0" step="1" value="{{ profile.propane_tanks | num or 0 }}"></label>
       </div>
       <small>{% if weather and weather.temperature_c is not none %}Outside temperature from Environment Canada for {{ weather.city }}. {% endif %}House cooling is a rough estimate — trust a thermometer over this page.</small>
     </article>

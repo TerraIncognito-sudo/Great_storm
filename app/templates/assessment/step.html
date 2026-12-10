@@ -107,7 +107,7 @@
       <div class="eyebrow" style="margin-top:12px">WHY THIS MATTERS</div>
       <p style="color:var(--soft)">{{ CATEGORY_TIPS[category] }}</p>
       <div class="meter"><div style="width:{{ (((step_number - 1) / total_steps) * 100) | int }}%"></div></div>
-      {% if edit_mode %}<small>Editing a completed assessment. Saving any section recalculates your score; recommendations refresh only if your gaps change.</small>{% else %}<small>{{ answered_steps | length }} of {{ total_steps }} steps saved · answers save each time you press Next.</small>{% endif %}
+      {% if edit_mode %}<small>Editing a completed assessment. Saving any section recalculates your score. If your gaps change, your AI recommendations are marked out of date — update them when you're ready.</small>{% else %}<small>{{ answered_steps | length }} of {{ total_steps }} steps saved · answers save each time you press Next.</small>{% endif %}
     </aside>
   </div>
 </div>
@@ -115,16 +115,28 @@
 
 {% block scripts %}
 <script>
-// Show follow-up questions only when their parent checkbox is ticked.
+// Show follow-up questions only when their condition holds:
+//   "key" (checkbox ticked), "key>0" (number above), "key=a|b" (select is one of).
+function gfConditionMet(rule) {
+  const m = rule.match(/^(\w+)(?:([=>])(.+))?$/);
+  const el = m && document.getElementById(m[1]);
+  if (!el) return true;
+  const wrapper = el.closest('[data-show-if]');
+  if (wrapper && wrapper.hidden) return false;  // a hidden parent hides its children too
+  if (!m[2]) return el.checked;
+  if (m[2] === '>') return parseFloat(el.value || 0) > parseFloat(m[3]);
+  return m[3].split('|').includes(el.value);
+}
 function gfToggleDependents() {
-  document.querySelectorAll('[data-show-if]').forEach(el => {
-    const parent = document.getElementById(el.dataset.showIf);
-    if (parent) el.hidden = !parent.checked;
-  });
+  // Twice, so a follow-up of a follow-up settles after its parent changes.
+  for (let i = 0; i < 2; i++) {
+    document.querySelectorAll('[data-show-if]').forEach(el => { el.hidden = !gfConditionMet(el.dataset.showIf); });
+  }
 }
 if (!window.gfWizardBound) {
   window.gfWizardBound = true;
-  document.addEventListener('change', e => { if (e.target.type === 'checkbox') gfToggleDependents(); });
+  document.addEventListener('change', gfToggleDependents);
+  document.addEventListener('input', gfToggleDependents);
   // Edit mode: section headings save the current section, then jump to the clicked one.
   document.addEventListener('click', e => {
     const link = e.target.closest('[data-jump]');

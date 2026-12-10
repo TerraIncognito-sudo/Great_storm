@@ -2,6 +2,7 @@
 Pure, side-effect-free scoring functions.
 No database I/O, no external calls.
 """
+
 import logging
 from datetime import date, datetime
 from typing import Any
@@ -75,18 +76,83 @@ def _score_food(answers: dict[str, Any]) -> tuple[float, str | None]:
     return score, gap
 
 
+GENERATOR_FUELS = ("gasoline", "diesel", "propane", "dual_fuel", "natural_gas")
+
+
+def generator_fuel(answers: dict[str, Any]) -> str:
+    fuel = str(answers.get("power_generator_fuel") or "gasoline")
+    return fuel if fuel in GENERATOR_FUELS else "gasoline"
+
+
+def generator_runtime_hours(answers: dict[str, Any]) -> float:
+    """
+    Hours the generator can run steadily (about half load) on the fuel on hand.
+    0 with no generator; infinity on natural gas, which keeps flowing in a power outage.
+    """
+    t = SCORING_THRESHOLDS["generator_fuel"]
+    kw = _parse_float(answers.get("power_generator_watts", 0)) / 1000
+    if kw <= 0:
+        return 0.0
+    fuel = generator_fuel(answers)
+    if fuel == "natural_gas":
+        return float("inf")
+    hours = 0.0
+    litres = _parse_float(answers.get("power_fuel_litres", 0))
+    if fuel in ("gasoline", "dual_fuel"):
+        hours += litres / (t["gasoline_l_per_kw_h"] * kw)
+    elif fuel == "diesel":
+        hours += litres / (t["diesel_l_per_kw_h"] * kw)
+    if fuel in ("propane", "dual_fuel"):
+        pounds = _parse_float(answers.get("power_propane_tanks", 0)) * t["propane_tank_lb"]
+        hours += pounds / (t["propane_lb_per_kw_h"] * kw)
+    return hours
+
+
+def generator_fuel_needed(answers: dict[str, Any], hours: float) -> str:
+    """How much of the generator's fuel it takes to run for `hours`, in words."""
+    t = SCORING_THRESHOLDS["generator_fuel"]
+    kw = _parse_float(answers.get("power_generator_watts", 0)) / 1000
+    fuel = generator_fuel(answers)
+    if fuel == "propane":
+        tanks = hours * t["propane_lb_per_kw_h"] * kw / t["propane_tank_lb"]
+        return f"about {max(1, round(tanks + 0.49))} full 20 lb propane tanks"
+    rate = t["diesel_l_per_kw_h"] if fuel == "diesel" else t["gasoline_l_per_kw_h"]
+    name = "diesel" if fuel == "diesel" else "gasoline"
+    return f"about {hours * rate * kw:.0f} L of {name}"
+
+
 def _score_power(answers: dict[str, Any]) -> tuple[float, str | None]:
     t = SCORING_THRESHOLDS["power"]
+    ft = SCORING_THRESHOLDS["generator_fuel"]
     battery_wh = _parse_float(answers.get("power_battery_wh", 0))
     generator_w = _parse_float(answers.get("power_generator_watts", 0))
     has_solar = _parse_bool(answers.get("power_solar_panels", False))
 
-    if battery_wh >= t["min_wh_battery"] or generator_w >= t["min_w_generator"] or has_solar:
+    if battery_wh >= t["min_wh_battery"] or has_solar:
         score = 100.0
         gap = None
+    elif generator_w >= t["min_w_generator"]:
+        # A generator only helps for as long as its fuel lasts.
+        runtime = generator_runtime_hours(answers)
+        target = ft["target_hours"]
+        if runtime >= target:
+            score, gap = 100.0, None
+        else:
+            score = 50.0 + 50.0 * runtime / target
+            have = "no fuel stored" if runtime == 0 else f"fuel for about {runtime:.0f} hours"
+            gap = (
+                f"Your generator has {have} — store {generator_fuel_needed(answers, target)} "
+                f"to run it for {target} hours"
+            )
+            if _parse_bool(answers.get("power_natural_gas_line")):
+                gap += ", or convert it to run on your natural gas line"
+            elif generator_fuel(answers) != "propane":
+                gap += ", or switch to propane, which stores for years"
     elif battery_wh > 0 or generator_w > 0:
         score = 50.0
-        gap = f"Upgrade battery to {t['min_wh_battery']} Wh or generator to {t['min_w_generator']} W"
+        gap = (
+            f"Upgrade battery to {t['min_wh_battery']} Wh or generator to {t['min_w_generator']} W"
+        )
     else:
         score = 0.0
         gap = f"No power backup — add battery ({t['min_wh_battery']} Wh) or generator ({t['min_w_generator']} W)"
@@ -182,7 +248,9 @@ def _score_first_aid(answers: dict[str, Any]) -> tuple[float, str | None]:
         if not cpr:
             parts.append("get CPR training")
         if kit and score < 100 and len(parts) == 0:
-            parts.append(f"restock your kit (last done over {t['restock_max_years']} years ago or unknown)")
+            parts.append(
+                f"restock your kit (last done over {t['restock_max_years']} years ago or unknown)"
+            )
         gap = "To improve: " + " and ".join(parts) if parts else None
     return score, gap
 

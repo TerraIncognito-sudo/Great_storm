@@ -11,15 +11,25 @@
   {% if rec.retailer_links %}
   <div class="links">
     {% for link in rec.retailer_links %}
-      <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer" title="{{ link.title }}">↗ {{ link.title }}</a>
+      <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer" title="Search {{ link.title }} for this item">↗ {{ link.title }}</a>
     {% endfor %}
   </div>
+  {% endif %}
+  {% if rec.score_after is not none or (rec.hours_added and rec.hours_added >= 1) %}
+  <ul class="rec-impact" aria-label="What this changes">
+    {% if rec.hours_added and rec.hours_added >= 1 %}
+    <li><span>Time without power</span><b class="up">{% if rec.hours_added >= CAP_HOURS %}+2 weeks or more{% else %}+{{ rec.hours_added | duration }}{% endif %}</b></li>
+    {% endif %}
+    {% if rec.score_after is not none %}
+    <li><span>{{ CATEGORY_SHORT.get(rec.category, rec.category) }} score</span><b>{{ rec.score_before | int }}% → <span class="up">{{ rec.score_after | int }}%</span></b></li>
+    <li><span>Overall readiness</span><b>{{ rec.overall_before | int }}% → <span class="up">{{ rec.overall_after | int }}%</span></b></li>
+    {% endif %}
+  </ul>
   {% endif %}
   <div class="rec-numbers">
     <div>
       <div class="price">${{ rec.estimated_price_low | int }}{% if rec.estimated_price_high > rec.estimated_price_low %}–{{ rec.estimated_price_high | int }}{% endif %}</div>
       {% if not rec.affordable %}<div class="over-budget-label">Over budget</div>{% endif %}
     </div>
-    <div class="delta">+{{ rec.impact_score_delta | int }} pts</div>
   </div>
 </article>

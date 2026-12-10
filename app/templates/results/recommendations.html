@@ -12,7 +12,7 @@
       <div class="spinner" aria-hidden="true"></div>
       <div>
         <h3 style="margin:0">Building your personalised shopping list…</h3>
-        <p style="margin:2px 0 0">Our AI is matching products to your gaps and searching local retailers. This usually takes 15–40 seconds.</p>
+        <p style="margin:2px 0 0">The AI is sizing products to your household and the gear you already have. This takes about a minute — you can keep browsing the page.</p>
       </div>
     </div>
     <div class="rec-grid" aria-hidden="true">
@@ -27,15 +27,29 @@
     </div>
 
   {% else %}
+    {% if offer_ai %}
+    <div class="card ai-offer" style="margin-top:16px">
+      <div>
+        <h3 style="margin:0">These are our standard picks.</h3>
+        <p style="margin:4px 0 0">Get recommendations made for your household: specific products sized to your home, building on the gear you already own, with Canadian prices.</p>
+      </div>
+      <button class="btn" hx-post="/results/{{ assessment_id }}/recommendations/regenerate"
+              hx-target="#recommendations" hx-swap="outerHTML" hx-include="#budget-input">✨ Get personalised recommendations</button>
+    </div>
+    {% endif %}
+    {% if outdated %}
+    <div class="notice warning" style="margin-top:16px">
+      <span><b>Your answers changed since these were made.</b> They may not match your gaps any more.</span>
+      <button class="btn sm" hx-post="/results/{{ assessment_id }}/recommendations/regenerate"
+              hx-target="#recommendations" hx-swap="outerHTML" hx-include="#budget-input">Update recommendations</button>
+    </div>
+    {% endif %}
     {% if llm_warning %}
     <div class="notice warning" style="margin-top:16px">
-      <span><b>AI recommendations are unavailable right now</b>, so we're showing our standard checklist for your gaps.{% if llm_error %} <small>({{ llm_error[:140] }})</small>{% endif %}</span>
+      <span><b>Personalised recommendations didn't work this time</b>, so we're showing our standard checklist for your gaps.{% if llm_error %} <small>({{ llm_error[:140] }})</small>{% endif %}</span>
       <button class="btn outline sm" hx-post="/results/{{ assessment_id }}/recommendations/regenerate"
               hx-target="#recommendations" hx-swap="outerHTML" hx-include="#budget-input">Try again</button>
     </div>
-    {% endif %}
-    {% if tavily_notice %}
-    <div class="notice" style="margin-top:16px">Retailer links are temporarily unavailable — recommendations are shown without store links.</div>
     {% endif %}
 
     <div class="budget-summary">
@@ -44,6 +58,9 @@
         <div><strong>{{ plan_count }} of {{ groups | length }}</strong>covered by a ${{ budget | int }} budget</div>
       {% endif %}
       <div><strong>${{ plan_cost | int }}</strong>for {% if budget is not none %}that plan{% else %}the top pick in each gap{% endif %}</div>
+      {% if plan_overall_after is not none and plan_count %}
+        <div><strong>{{ overall_now | int }}% → {{ plan_overall_after | int }}%</strong>overall readiness with {% if budget is not none %}that plan{% else %}the top picks{% endif %}</div>
+      {% endif %}
     </div>
 
     {% for group in groups %}
@@ -73,7 +90,7 @@
     {% endfor %}
 
     {% if mode == 'ai' %}
-    <p style="margin-top:16px"><small>Prices are AI estimates in USD — check retailer pages before buying.</small>
+    <p style="margin-top:16px"><small>Prices are AI estimates in Canadian dollars. Store links open a search on that store's site — check stock and price before buying.</small>
       <button class="link" style="font-size:13px" hx-post="/results/{{ assessment_id }}/recommendations/regenerate"
               hx-target="#recommendations" hx-swap="outerHTML" hx-include="#budget-input"
               hx-confirm="Generate a fresh set of recommendations?">Regenerate</button></p>

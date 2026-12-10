@@ -3,7 +3,7 @@ import logging
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assessment_config.questions import CATEGORIES
@@ -18,9 +18,11 @@ from app.schemas.recommendations import RecommendationItem, RetailerLink
 from app.services.endurance import Endurance, estimate_endurance
 from app.services.recommendations import (
     RecommendationGenerationError,
+    add_score_impact,
     fallback_recommendations,
     filter_by_budget,
     generate_recommendations,
+    overall_with,
 )
 from app.templating import templates
 
@@ -56,6 +58,7 @@ def _db_recs_to_items(recs: list[Recommendation]) -> list[RecommendationItem]:
                 rank=r.rank_in_category or 1,
                 option_label=r.option_label,
                 why_choose=r.why_choose,
+                hours_added=r.hours_added or 0,
                 retailer_links=links,
             )
         )
@@ -63,8 +66,15 @@ def _db_recs_to_items(recs: list[Recommendation]) -> list[RecommendationItem]:
 
 
 async def invalidate_recommendations(assessment_id: int, db: AsyncSession) -> None:
-    """Drop cached recommendations so they are regenerated for the edited answers."""
-    await db.execute(delete(Recommendation).where(Recommendation.assessment_id == assessment_id))
+    """
+    The household's gaps changed. Keep the recommendations they already paid for, but mark
+    them out of date; new ones are only generated when the user asks (AI calls cost money).
+    """
+    await db.execute(
+        update(Recommendation)
+        .where(Recommendation.assessment_id == assessment_id)
+        .values(outdated=True)
+    )
     await db.flush()
     _generation_status.pop(assessment_id, None)
     _generation_errors.pop(assessment_id, None)
@@ -82,10 +92,24 @@ async def _run_generation(
     epoch = _generation_epoch.get(assessment_id, 0)
     try:
         async with AsyncSessionLocal() as db:
-            await generate_recommendations(assessment_id, household, category_scores, db)
+            from app.routers.assessment import _answers
+
+            answers = await _answers(assessment_id, db)
+            await generate_recommendations(
+                assessment_id, household, category_scores, db, answers=answers
+            )
             if _generation_epoch.get(assessment_id, 0) != epoch:
                 await db.rollback()  # answers were edited mid-generation; results are stale
                 logger.info("Discarded stale recommendations for assessment %d", assessment_id)
+                return
+            # The household may have been deleted while the model was working; saving then
+            # would attach orphan rows to whichever new assessment reuses the id.
+            if await db.get(Assessment, assessment_id) is None:
+                await db.rollback()
+                _generation_status.pop(assessment_id, None)
+                logger.info(
+                    "Assessment %d was deleted; discarded its recommendations", assessment_id
+                )
                 return
             await db.commit()
         _generation_status[assessment_id] = "ready"
@@ -192,24 +216,25 @@ async def _rec_context(assessment_id: int, db: AsyncSession, budget: float | Non
     endurance = await endurance_for(assessment, db) if assessment else None
     recs = await _recs(assessment_id, db)
     has_gaps = any(s.severity in ("critical", "warning") for s in scores)
-    status = _generation_status.get(assessment_id) or (
-        "ready" if recs or not has_gaps else "pending"
-    )
+    status = _generation_status.get(assessment_id)
 
     items: list[RecommendationItem] = []
-    if recs:
+    if status == "pending":
+        mode = "pending"
+    elif recs:
         mode = "ai"
         items = _db_recs_to_items(recs)
     elif not has_gaps:
         mode = "no_gaps"
-    elif status == "pending":
-        mode = "pending"
     else:
-        # LLM failed or returned nothing: show baseline advice so the page is still useful.
+        # Nothing generated yet (or the last attempt failed): show the free standard checklist
+        # and let the user choose to spend an AI call on a personalised one.
         mode = "fallback"
         items = fallback_recommendations(_score_results(scores))
 
     items = filter_by_budget(items, budget if budget is not None else float("inf"))
+    score_results = _score_results(scores)
+    items = add_score_impact(items, score_results)
 
     # One section per gap category, most urgent first, options ranked within it.
     score_by_cat = {s.category: s for s in scores}
@@ -228,14 +253,21 @@ async def _rec_context(assessment_id: int, db: AsyncSession, budget: float | Non
         "recommendations": items,
         "groups": groups,
         "budget": budget,
-        "llm_warning": mode == "fallback",
+        "llm_warning": mode == "fallback" and status == "error",
+        "offer_ai": mode == "fallback" and status != "error",
+        "outdated": mode == "ai" and any(r.outdated for r in recs),
         "llm_error": _generation_errors.get(assessment_id),
-        "tavily_notice": mode == "ai" and bool(items) and not any(i.retailer_links for i in items),
         "endurance": endurance,
         "factor_by_cat": {f.key: f for f in endurance.factors} if endurance else {},
         "plan_count": len(plan),
         "plan_cost": sum(i.estimated_price_low for i in plan),
-        "plan_gain": sum(i.impact_score_delta for i in plan),
+        "overall_now": overall_with(score_results, {}) if score_results else None,
+        "plan_overall_after": overall_with(
+            score_results,
+            {i.category: i.score_after for i in plan if i.score_after is not None},
+        )
+        if score_results
+        else None,
     }
 
 
@@ -253,8 +285,6 @@ async def results_page(
         return RedirectResponse("/dashboard/", status_code=303)
 
     scores = await _scores(assessment_id, db)
-    has_recs = bool(await _recs(assessment_id, db))
-    _ensure_generation(assessment_id, household, scores, has_recs, background_tasks)
 
     return templates.TemplateResponse(
         request,
@@ -303,12 +333,6 @@ async def get_recommendations(
 ):
     if not request.session.get("household_id"):
         return RedirectResponse("/households/", status_code=303)
-    assessment, household = await _load_assessment(request, assessment_id, db)
-    if assessment is not None:
-        scores = await _scores(assessment_id, db)
-        has_recs = bool(await _recs(assessment_id, db))
-        _ensure_generation(assessment_id, household, scores, has_recs, background_tasks)
-
     budget = _parse_budget(request.query_params.get("budget"))
     return templates.TemplateResponse(
         request,
@@ -341,7 +365,7 @@ async def regenerate_recommendations(
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
-    """Throw away cached recommendations and ask the LLM again."""
+    """The only place the LLM is called: the user clicked to (re)generate recommendations."""
     if not request.session.get("household_id"):
         return RedirectResponse("/households/", status_code=303)
     assessment, household = await _load_assessment(request, assessment_id, db)
@@ -369,5 +393,5 @@ async def regenerate_recommendations(
 async def recommendation_status(assessment_id: int, db: AsyncSession = Depends(get_db)):
     status = _generation_status.get(assessment_id)
     if status is None:
-        status = "ready" if await _recs(assessment_id, db) else "pending"
+        status = "ready" if await _recs(assessment_id, db) else "not_requested"
     return JSONResponse({"status": status})

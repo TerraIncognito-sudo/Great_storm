@@ -108,8 +108,37 @@ class TestPowerScoring:
         result = _score("power", {"power_battery_wh": 1000, "power_generator_watts": 0})
         assert result.score == 100.0
 
-    def test_sufficient_generator_is_100(self):
-        result = _score("power", {"power_battery_wh": 0, "power_generator_watts": 1500})
+    def test_sufficient_generator_with_a_days_fuel_is_100(self):
+        # 1.5 kW x 0.5 L/kWh x 24 h = 18 L of gasoline
+        result = _score("power", {"power_battery_wh": 0, "power_generator_watts": 1500,
+                                  "power_generator_fuel": "gasoline", "power_fuel_litres": 18})
+        assert result.score == 100.0
+
+    def test_generator_with_no_fuel_is_half_credit(self):
+        result = _score("power", {"power_generator_watts": 3500, "power_generator_fuel": "gasoline"})
+        assert result.score == 50.0
+        assert "no fuel stored" in result.gap_summary
+        assert "about 42 L of gasoline" in result.gap_summary  # 3.5 kW x 0.5 x 24
+        assert "switch to propane" in result.gap_summary
+
+    def test_partial_fuel_scales_score(self):
+        result = _score("power", {"power_generator_watts": 2000, "power_generator_fuel": "gasoline",
+                                  "power_fuel_litres": 12})  # 12 h of 24
+        assert result.score == 75.0
+
+    def test_natural_gas_generator_needs_no_stored_fuel(self):
+        result = _score("power", {"power_generator_watts": 3500, "power_generator_fuel": "natural_gas"})
+        assert result.score == 100.0 and result.gap_summary is None
+
+    def test_gas_line_suggests_conversion(self):
+        result = _score("power", {"power_generator_watts": 3500, "power_generator_fuel": "gasoline",
+                                  "power_natural_gas_line": True})
+        assert "natural gas line" in result.gap_summary
+
+    def test_propane_tanks_count(self):
+        # 2 kW x 0.55 lb/kWh = 1.1 lb/h; three 20 lb tanks = 54.5 h
+        result = _score("power", {"power_generator_watts": 2000, "power_generator_fuel": "propane",
+                                  "power_propane_tanks": 3})
         assert result.score == 100.0
 
     def test_solar_alone_is_100(self):

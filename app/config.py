@@ -4,7 +4,6 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     openrouter_api_key: str = ""
-    tavily_api_key: str = ""
     openrouter_model: str = "anthropic/claude-sonnet-4-5"
     session_secret_key: str = "dev-secret-change-me"
     database_url: str = "sqlite+aiosqlite:///./data/great_storm.db"

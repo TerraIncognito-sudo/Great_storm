@@ -151,17 +151,33 @@ async def test_budget_filter_marks_over_budget(client: AsyncClient, db_session: 
 
 
 @pytest.mark.anyio
-async def test_recommendation_status_pending(client: AsyncClient, db_session: AsyncSession):
-    with patch("app.routers.results._run_generation", new_callable=AsyncMock):
-        assessment_id = await _setup_complete_assessment(client, db_session)
-    # Clear any status
-    from app.routers.results import _generation_status
-    _generation_status.clear()
-
+async def test_recommendation_status_not_requested(client: AsyncClient, db_session: AsyncSession):
+    assessment_id = await _setup_complete_assessment(client, db_session)
     response = await client.get(f"/results/{assessment_id}/recommendations/status")
     assert response.status_code == 200
-    data = response.json()
-    assert data["status"] in ("pending", "ready", "error")
+    assert response.json()["status"] == "not_requested"
+
+
+@pytest.mark.anyio
+async def test_viewing_results_never_calls_the_ai(client: AsyncClient, db_session: AsyncSession):
+    """AI calls cost credits: they only happen when the user clicks."""
+    with patch("app.routers.results._run_generation", new_callable=AsyncMock) as run:
+        assessment_id = await _setup_complete_assessment(client, db_session)
+        page = await client.get(f"/results/{assessment_id}")
+        partial = await client.get(f"/results/{assessment_id}/recommendations")
+    run.assert_not_called()
+    assert "Get personalised recommendations" in page.text
+    assert "Get personalised recommendations" in partial.text
+    assert "rec-card" in page.text  # the free standard checklist is shown meanwhile
+
+
+@pytest.mark.anyio
+async def test_clicking_generate_starts_the_ai(client: AsyncClient, db_session: AsyncSession):
+    with patch("app.routers.results._run_generation", new_callable=AsyncMock) as run:
+        assessment_id = await _setup_complete_assessment(client, db_session)
+        response = await client.post(f"/results/{assessment_id}/recommendations/regenerate")
+    run.assert_called_once()
+    assert "Building your personalised shopping list" in response.text
 
 
 @pytest.mark.anyio

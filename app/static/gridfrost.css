@@ -385,3 +385,9 @@ ul.tight li { margin: 6px 0; }
   .tl-item { grid-template-columns: 1fr; gap: 2px; }
   .situation { grid-template-columns: 1fr; }
 }
+.hours-add { color: var(--good); margin-right: 8px; }
+.ai-offer { display: flex; gap: 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-color: #a5eaff66; }
+.rec-impact { list-style: none; margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; background: #0a1624; display: grid; gap: 5px; font-size: 13.5px; }
+.rec-impact li { display: flex; justify-content: space-between; gap: 10px; }
+.rec-impact li > span { color: var(--muted); }
+.rec-impact .up { color: var(--good); }

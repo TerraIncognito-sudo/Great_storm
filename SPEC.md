@@ -30,7 +30,7 @@
 - Single-household prototype; authentication is a fake profile-switcher (a placeholder for real auth in a future version).
 - Runs locally via Docker Compose; no cloud deployment required for the prototype.
 - Uses OpenRouter (configurable model, default `anthropic/claude-sonnet-4-5`) for LLM-generated recommendations.
-- Uses Tavily Search API (generous free tier) to surface real retailer links for each recommendation.
+- Store links are search links on Canadian retailers' sites (Canadian Tire, Home Depot, Costco, Walmart, Amazon.ca), built locally from a search query the LLM supplies — no search API.
 - All assessment data persists in an SQLite database.
 
 ### Non-Goals (prototype)
@@ -144,16 +144,15 @@
 
 ### F-06 · LLM Recommendation Engine
 
-**Description:** Calls OpenRouter with the household's gap data to generate structured product recommendations, then enriches each with retailer links via Tavily.
+**Description:** Calls OpenRouter with the household's gap data to generate structured product recommendations, sized to what the household already owns, then attaches store search links.
 
 **Acceptance Criteria:**
 - AC-06-1: Recommendations are only generated for categories with a severity of `critical` or `warning`.
-- AC-06-2: The LLM prompt includes: household composition, city/region, identified gaps, and an instruction to return JSON conforming to the `Recommendation` schema.
+- AC-06-2: The LLM prompt includes: household composition, city/region, every assessment answer (what they already own), the hours-you-can-last estimate, identified gaps, and an instruction to return JSON conforming to the `Recommendation` schema. It asks for specific branded products sold in Canada, sized to the household, priced in CAD, that build on existing equipment rather than duplicate it, with an estimated `hours_added`.
 - AC-06-3: The LLM response is validated against the `Recommendation` schema; malformed responses are retried once then logged and skipped.
-- AC-06-4: Each recommendation is enriched with up to 3 retailer links from Tavily, searched as `"{product name} buy {city}"`.
+- AC-06-4: Each recommendation gets up to 3 store search links built from the LLM's `search_query` and `stores` fields (unknown stores are ignored).
 - AC-06-5: Generated recommendations are cached in the database per assessment run; they are not regenerated on page refresh unless the assessment changes.
 - AC-06-6: If the OpenRouter API is unavailable, the app displays a warning and shows unlinked recommendations without crashing.
-- AC-06-7: If Tavily is unavailable, recommendations are shown without retailer links and a notice is displayed.
 - AC-06-8: The OpenRouter model is read from the environment variable `OPENROUTER_MODEL`; default is `anthropic/claude-sonnet-4-5`.
 
 ---
@@ -187,7 +186,6 @@
 | DB migrations | Alembic | 1.13.x |
 | Session handling | Starlette sessions (itsdangerous) | via FastAPI |
 | LLM client | openai Python SDK (OpenRouter-compatible) | 1.x |
-| Search API | Tavily Python SDK | 0.3.x |
 | Data validation | Pydantic | 2.x |
 | Dependency management | uv | 0.4.x |
 | Containerisation | Docker + Docker Compose | Docker 26.x, Compose v2 |
@@ -284,11 +282,12 @@ Stores LLM-generated and search-enriched recommendations for an assessment.
 | `category` | `String(50)` | NOT NULL | |
 | `product_name` | `String(200)` | NOT NULL | |
 | `description` | `Text` | NOT NULL | LLM-generated rationale |
-| `estimated_price_low` | `Float` | NOT NULL | Lower bound in USD |
-| `estimated_price_high` | `Float` | NOT NULL | Upper bound in USD |
+| `estimated_price_low` | `Float` | NOT NULL | Lower bound in CAD |
+| `estimated_price_high` | `Float` | NOT NULL | Upper bound in CAD |
 | `impact_score_delta` | `Float` | NOT NULL | Estimated score improvement |
 | `priority` | `Integer` | NOT NULL | 1 = highest; assigned by LLM |
-| `retailer_links` | `Text` | nullable | JSON array of `{title, url}` |
+| `hours_added` | `Float` | nullable | Estimated hours added to time without power |
+| `retailer_links` | `Text` | nullable | JSON array of `{title, url}` store search links |
 | `created_at` | `DateTime` | NOT NULL, default now | |
 
 ---
@@ -388,28 +387,19 @@ async def generate_recommendations(
 ) -> list[RecommendationSchema]:
     """
     Orchestrates: build LLM prompt → call OpenRouter → validate JSON response
-    → enrich with Tavily links → persist to DB → return list.
+    → attach store search links → persist to DB → return list.
     Skips categories with severity 'good'. Retries LLM once on parse failure.
     """
 
 def build_llm_prompt(
     household: HouseholdSchema,
     gaps: list[CategoryScoreResult],
+    answers: dict | None = None,
 ) -> str:
     """
-    Returns the full system+user prompt string sent to the LLM.
-    Includes household composition, city/region, gap summaries, and
-    JSON schema instructions.
-    """
-
-async def enrich_with_retailer_links(
-    recommendations: list[RecommendationSchema],
-    city_region: str,
-) -> list[RecommendationSchema]:
-    """
-    For each recommendation, calls Tavily with '{product_name} buy {city_region}'.
-    Attaches up to 3 results as retailer_links. Returns enriched list.
-    Silently skips on Tavily error (links remain empty list).
+    Returns the full prompt string sent to the LLM.
+    Includes household composition, city/region, the household's answers,
+    survival-hours estimate, gap summaries, and JSON schema instructions.
     """
 
 def filter_by_budget(
@@ -449,24 +439,13 @@ async def chat_completion(
 
 ---
 
-#### `search_client.py`
+#### `store_links.py`
 
 ```python
-def get_tavily_client() -> TavilyClient:
+def store_links(search_query: str | None, stores: list[str] | None) -> list[RetailerLink]:
     """
-    Returns a configured Tavily client.
-    Reads TAVILY_API_KEY from environment.
-    Raises RuntimeError if TAVILY_API_KEY is missing.
-    """
-
-async def search_retailer_links(
-    client: TavilyClient,
-    query: str,
-    max_results: int = 3,
-) -> list[RetailerLink]:
-    """
-    Performs a Tavily search. Returns list of RetailerLink(title, url).
-    Returns empty list on any exception (network error, rate limit, etc).
+    Turns the LLM's search query and store keys into search-results URLs on
+    Canadian retailers' sites (max 3). Pure function, no network calls.
     """
 ```
 
@@ -538,7 +517,6 @@ Create a `.env` file in the project root (never commit this file):
 ```env
 # Required
 OPENROUTER_API_KEY=sk-or-...
-TAVILY_API_KEY=tvly-...
 
 # Optional
 OPENROUTER_MODEL=anthropic/claude-sonnet-4-5
@@ -615,9 +593,9 @@ great-storm-planner/
 │   ├── services/
 │   │   ├── __init__.py
 │   │   ├── scoring.py            # Score calculation logic
-│   │   ├── recommendations.py   # Orchestration: LLM + search
+│   │   ├── recommendations.py   # Orchestration: LLM + store links
 │   │   ├── llm_client.py        # OpenRouter client wrapper
-│   │   └── search_client.py     # Tavily client wrapper
+│   │   └── store_links.py       # Store search-link builder
 │   ├── assessment_config/
 │   │   ├── __init__.py
 │   │   └── questions.py          # Question definitions, keys, input types, scoring thresholds
@@ -670,7 +648,7 @@ great-storm-planner/
 
 ### Principle: Fail Gracefully at External Boundaries, Strictly Internally
 
-1. **External API failures (OpenRouter, Tavily) are non-fatal.** The app must render the results page even if the LLM or search API is unavailable. Display a contextual warning banner; never show a 500 page because of a third-party failure.
+1. **External API failures (OpenRouter, Environment Canada) are non-fatal.** The app must render the results page even if the LLM or weather service is unavailable. Display a contextual warning banner; never show a 500 page because of a third-party failure.
 
 2. **User input errors return form re-renders with inline validation messages** (HTTP 422 → Jinja2 form partial with error state), never bare JSON error responses. The user sees what went wrong in context.
 
@@ -708,7 +686,7 @@ Cover all pure functions with no I/O:
 
 ### Integration Tests (`tests/integration/`)
 
-Use FastAPI `TestClient` with an in-memory SQLite test database (overridden via dependency injection in `conftest.py`). External API clients (OpenRouter, Tavily) are patched with `unittest.mock.AsyncMock`.
+Use FastAPI `TestClient` with an in-memory SQLite test database (overridden via dependency injection in `conftest.py`). External API clients (OpenRouter, Environment Canada) are patched with `unittest.mock.AsyncMock`.
 
 | Test File | Key Scenarios |
 |-----------|--------------|

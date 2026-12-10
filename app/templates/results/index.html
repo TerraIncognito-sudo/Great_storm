@@ -8,7 +8,7 @@
   <div id="weather-slot" hx-get="/weather/banner" hx-trigger="load" hx-swap="innerHTML"></div>
   {% if updated %}
   <div class="notice" role="status">
-    <span><b>Saved.</b> Your {{ CATEGORY_LABELS.get(updated, 'assessment') }} answers were updated and your score recalculated{% if mode == 'pending' %} — refreshing your recommendations now{% endif %}.</span>
+    <span><b>Saved.</b> Your {{ CATEGORY_LABELS.get(updated, 'assessment') }} answers were updated and your score recalculated{% if outdated %} — your recommendations are now out of date{% endif %}.</span>
     <a class="link" href="/assessment/{{ assessment.id }}/edit/{{ CATEGORIES.index(updated) + 1 if updated in CATEGORIES else 1 }}">Keep editing</a>
   </div>
   {% endif %}

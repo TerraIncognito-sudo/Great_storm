@@ -88,17 +88,22 @@ async def test_jump_saves_then_goes_to_clicked_section(client: AsyncClient, db_s
 
 
 @pytest.mark.anyio
-async def test_gap_change_clears_cached_recommendations(client: AsyncClient, db_session: AsyncSession):
+async def test_gap_change_marks_recommendations_outdated(client: AsyncClient, db_session: AsyncSession):
     a = await _completed(client, db_session)
+    a_id = a.id
     db_session.add(Recommendation(
-        assessment_id=a.id, category="water", product_name="Old tank", description="d",
+        assessment_id=a_id, category="water", product_name="Old tank", description="d",
         estimated_price_low=10, estimated_price_high=20, impact_score_delta=5, priority=1,
     ))
     await db_session.flush()
 
-    await client.post(f"/assessment/{a.id}/edit/1", data={"water_litres_stored": "500"})
+    await client.post(f"/assessment/{a_id}/edit/1", data={"water_litres_stored": "500"})
+    db_session.expire_all()
     recs = (await db_session.execute(select(Recommendation))).scalars().all()
-    assert recs == []
+    # kept (they cost an AI call), but flagged so the user can choose to update them
+    assert [(r.product_name, r.outdated) for r in recs] == [("Old tank", True)]
+    page = await client.get(f"/results/{a_id}/recommendations")
+    assert "Your answers changed since these were made" in page.text
 
 
 @pytest.mark.anyio
@@ -141,3 +146,24 @@ async def test_results_rows_link_to_edit_sections(client: AsyncClient, db_sessio
     response = await client.get(f"/results/{a.id}")
     assert f'href="/assessment/{a.id}/edit/1"' in response.text
     assert f'href="/assessment/{a.id}/edit/8"' in response.text
+
+
+@pytest.mark.anyio
+async def test_generation_for_deleted_assessment_is_discarded(client: AsyncClient, db_session: AsyncSession):
+    """A slow generation that finishes after its household was deleted must not save orphan rows."""
+    from unittest.mock import patch
+
+    from app.routers import results as results_router
+
+    async def fake_generate(assessment_id, household, scores, db, answers=None):
+        db.add(Recommendation(
+            assessment_id=assessment_id, category="water", product_name="Orphan", description="d",
+            estimated_price_low=1, estimated_price_high=2, impact_score_delta=1, priority=1,
+        ))
+        await db.flush()
+
+    with patch.object(results_router, "generate_recommendations", fake_generate):
+        await results_router._run_generation(999, None, [])
+    rows = (await db_session.execute(select(Recommendation))).scalars().all()
+    assert rows == []
+    assert 999 not in results_router._generation_status

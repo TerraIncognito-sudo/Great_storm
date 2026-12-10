@@ -37,9 +37,43 @@ def test_unheated_house_depends_on_blankets_and_clothing():
     assert bare == 12 and layered == 36
 
 
-def test_generator_runs_powered_heat():
-    e = estimate_endurance({"heat_powered_source": True, "power_generator_watts": "3000"}, HOUSE)
+def test_natural_gas_generator_runs_powered_heat_indefinitely():
+    e = estimate_endurance(
+        {"heat_powered_source": True, "power_generator_watts": "3000",
+         "power_generator_fuel": "natural_gas"},
+        HOUSE,
+    )
     assert factor(e, "heat").unlimited
+    assert "natural-gas generator" in factor(e, "heat").note
+
+
+def test_gasoline_generator_heat_limited_by_fuel():
+    # 2 kW x 0.5 L/h = 1 L/h, 20 L = 20 h of heat, then 12 h unheated (no blankets)
+    e = estimate_endurance(
+        {"heat_powered_source": True, "power_generator_watts": "2000",
+         "power_generator_fuel": "gasoline", "power_fuel_litres": "20"},
+        HOUSE,
+    )
+    assert factor(e, "heat").hours == 32
+    assert "about 20 hours" in factor(e, "heat").note
+
+
+def test_generator_with_no_fuel_does_not_run_well_pump():
+    e = estimate_endurance(
+        {"water_well": True, "water_well_backup": True, "water_litres_stored": "8",
+         "power_generator_watts": "3000"},
+        HOUSE,
+    )
+    assert factor(e, "water").hours == 24  # only the 8 L stored
+    assert "no fuel stored" in factor(e, "water").note
+
+
+def test_dual_fuel_adds_gasoline_and_propane():
+    from app.services.scoring import generator_runtime_hours
+
+    hours = generator_runtime_hours({"power_generator_watts": "2000", "power_generator_fuel": "dual_fuel",
+                                     "power_fuel_litres": "10", "power_propane_tanks": "1"})
+    assert round(hours, 1) == round(10 / 1.0 + 20 / 1.1, 1)
 
 
 def test_medical_device_limited_by_battery():
